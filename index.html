@@ -101,7 +101,8 @@
   }
   #bar button:hover, #bar button:focus-visible { background: #e8eefc; outline: none; }
 
-  #tools { position: absolute; top: 92px; left: 10px; z-index: 650; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .leaflet-top.leaflet-left { top: 46px; }
+  #tools { position: absolute; top: 12px; left: 10px; z-index: 650; display: flex; flex-direction: row; gap: 6px; align-items: center; }
   #tools button {
     border: 0; cursor: pointer; height: 32px; padding: 0 12px; border-radius: 999px;
     background: #fff; font-weight: 600; font-size: 13px; box-shadow: 0 1px 5px rgba(0,0,0,.3); white-space: nowrap;
@@ -111,7 +112,7 @@
   #spotsBtn { color: #222; }
   #spotsBtn.on { background: #222; color: #fff; }
   #hint {
-    position: absolute; top: 96px; left: 190px; z-index: 650; display: none;
+    position: absolute; top: 54px; left: 54px; z-index: 650; display: none;
     padding: 6px 10px; border-radius: 999px; background: rgba(0,0,0,.75); color: #fff; font-size: 12px;
   }
   #hint.on { display: block; }
@@ -120,7 +121,7 @@
   /* Suggestions panel: desktop dropdown (top-left), mobile bottom sheet */
   #spots {
     position: absolute; z-index: 1200; display: none; flex-direction: column;
-    top: 172px; left: 10px; width: 320px; max-height: 55vh;
+    top: 54px; left: 10px; width: 320px; max-height: 55vh;
     background: #fff; border-radius: 14px; box-shadow: 0 4px 18px rgba(0,0,0,.25); overflow: hidden;
   }
   #spots.open { display: flex; }
@@ -247,7 +248,7 @@
   #searchBtn { color: #0f766e; }
   #searchBtn.on { background: #0f766e; color: #fff; }
   #searchBox {
-    position: absolute; z-index: 660; top: 204px; left: 10px; width: min(360px, calc(100vw - 20px));
+    position: absolute; z-index: 660; top: 54px; left: 10px; width: min(360px, calc(100vw - 20px));
     display: none; flex-direction: column; gap: 6px;
   }
   #searchBox.open { display: flex; }
@@ -285,11 +286,11 @@
   @media (max-width: 600px) {
     #bar { top: 10px; right: 8px; left: 8px; max-width: none; justify-content: space-between; padding: 3px; }
     #bar button { padding: 0 4px; height: 34px; font-size: 12px; }
-    .leaflet-top.leaflet-left { top: 46px; }
-    #tools { top: 126px; left: 10px; flex-direction: row; }
+    #tools { top: 56px; left: 10px; flex-direction: row; gap: 6px; }
     #tools button { height: 40px; min-width: 40px; font-size: 14px; }
-    #hint { top: 172px; left: 10px; }
-    #searchBox { top: 176px; }
+    .leaflet-top.leaflet-left { top: 96px; }
+    #hint { top: 106px; left: 54px; }
+    #searchBox { top: 104px; }
     .row { flex-wrap: wrap; gap: 2px 8px; }
     #where { white-space: normal; }
     #range { margin-left: 0; font-size: 11px; }
@@ -398,10 +399,10 @@
   // ---------- Data: add or edit stops here ----------
   // Coordinates taken from the existing Sri Lanka 2027 site (app.js BASES / CMB).
   var STOPS = [
-    { k: "cmb", c: "#334155", n: 1, name: "Colombo Airport (CMB)", stay: "Bandaranaike International Airport", dates: "Arrive 5 Jan · Depart 18 Jan", ll: [7.1808, 79.8841], air: true },
-    { k: "hik", c: "#2563eb", n: 2, name: "Hikkaduwa", stay: "IBSON Villa, Seenigama", dates: "6–10 Jan", ll: [6.1630, 80.0905] },
-    { k: "aha", c: "#059669", n: 3, name: "Ahangama", stay: "Kabalana Palm Paradise", dates: "10–13 Jan", ll: [5.9730, 80.3560] },
-    { k: "hir", c: "#6d28d9", n: 4, name: "Hiriketiya", stay: "Emma's Sea View", dates: "13–17 Jan", ll: [5.9636, 80.7072] }
+    { k: "cmb", c: "#334155", n: 1, name: "Colombo Airport (CMB)", stay: "Bandaranaike International Airport", addr: "Katunayake, Sri Lanka", dates: "Arrive 5 Jan · Depart 18 Jan", ll: [7.1808, 79.8841], air: true },
+    { k: "hik", c: "#2563eb", n: 2, name: "Hikkaduwa", stay: "IBSON Villa, Seenigama", addr: "Munugoda Rd, Seenigama, Hikkaduwa", dates: "6–10 Jan", ll: [6.1585, 80.1000] },
+    { k: "aha", c: "#059669", n: 3, name: "Ahangama", stay: "Kabalana Palm Paradise", addr: "Matara Rd, Ahangama", dates: "10–13 Jan", ll: [5.9778, 80.3491] },
+    { k: "hir", c: "#6d28d9", n: 4, name: "Hiriketiya", stay: "Emma's Sea View", addr: "122 Hiriketiya Rd, Dikwella", dates: "13–17 Jan", ll: [5.9615, 80.7101] }
   ];
   var PINS = STOPS; // alias
 
@@ -574,8 +575,10 @@
   }
 
   STOPS.forEach(function (s) {
-    markers[s.k] = L.marker(s.ll, { title: s.name }).addTo(map)
-      .bindPopup("<b>" + s.n + ". " + esc(s.name) + "</b><br>" + esc(s.stay) + '<br><span class="sub">' + esc(s.dates) + '</span><div class="acts"><a class="btn" href="' + esc(mapsUrl(s.ll, s.stay || s.name)) + '" target="_blank" rel="noopener">📍 Open in Maps</a></div>');
+    var title = s.air ? s.name : s.stay;
+    var sub = s.air ? s.stay : (s.name + (s.addr ? " · " + s.addr : ""));
+    markers[s.k] = L.marker(s.ll, { title: title }).addTo(map)
+      .bindPopup("<b>" + s.n + ". " + esc(title) + "</b><br>" + esc(sub) + '<br><span class="sub">' + esc(s.dates) + '</span><div class="acts"><a class="btn" href="' + esc(mapsUrl(s.ll, title)) + '" target="_blank" rel="noopener">📍 Open in Maps</a></div>');
   });
   function drawStops(activeKeys) {
     STOPS.forEach(function (s) {
