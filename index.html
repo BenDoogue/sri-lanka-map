@@ -466,7 +466,7 @@
   var routeLines = {};
   ROUTES.forEach(function (r) {
     routeLines[r.id] = L.polyline([stop(r.from).ll, stop(r.to).ll], {
-      color: "#1f6feb", weight: 4, opacity: 0.85, dashArray: "7 8"
+      color: "#64748b", weight: 1.75, opacity: 0.38, dashArray: "4, 6"
     }).addTo(map);
   });
 
@@ -546,8 +546,8 @@
     ROUTES.forEach(function (r) {
       var on = leg && r.id === leg.id;
       routeLines[r.id].setStyle(on
-        ? { color: "#e8590c", weight: 5, opacity: 0.95, dashArray: null }
-        : { color: "#1f6feb", weight: 4, opacity: 0.85, dashArray: "7 8" });
+        ? { color: "#475569", weight: 2.25, opacity: 0.65, dashArray: "5, 5" }
+        : { color: "#64748b", weight: 1.75, opacity: 0.38, dashArray: "4, 6" });
       if (on) routeLines[r.id].bringToFront();
     });
     drawSuggestions();
