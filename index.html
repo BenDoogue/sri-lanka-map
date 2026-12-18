@@ -1280,7 +1280,8 @@
     Store.load(function (list, online) {
       suggestions = list || [];
       var ae = document.activeElement;
-      if (!initial && ae && ae.closest && ae.closest(".leaflet-popup")) { renderList(); Comments.load(); return; }
+      var typingOrOpen = (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA")) || (map._popup && map._popup.isOpen());
+      if (!initial && typingOrOpen) { renderList(); Comments.load(); return; }
       drawSuggestions(); renderList();
       Comments.load();
       if (!online && (initial || !warnedOffline)) { toast("Offline — showing saved suggestions"); warnedOffline = true; }
@@ -1290,7 +1291,8 @@
   refresh(true);
   // Pick up other people's suggestions, RSVPs and votes every 15 seconds.
   setInterval(function () { if (!document.hidden && !placing) refresh(false); }, 15000);
-  window.addEventListener("resize", showAll);
+  // Keep map sized on viewport changes without moving or closing popups (e.g. when mobile keyboard opens).
+  window.addEventListener("resize", function () { map.invalidateSize(); });
 
   // Offline app shell (PWA). Only caches same-origin files; Supabase and map tiles are untouched.
   if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
