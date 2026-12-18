@@ -164,7 +164,8 @@
 
   #toast {
     position: absolute; left: 50%; top: 60px; transform: translateX(-50%); z-index: 1600; display: none;
-    padding: 8px 14px; border-radius: 999px; background: rgba(30,30,30,.9); color: #fff; font-size: 13px; white-space: nowrap;
+    padding: 8px 14px; border-radius: 18px; background: rgba(30,30,30,.9); color: #fff; font-size: 13px;
+    max-width: calc(100vw - 32px); width: max-content; text-align: center; line-height: 1.35; box-sizing: border-box;
   }
   #toast.on { display: block; }
 
@@ -205,10 +206,43 @@
   .btn { border: 1px solid #ccc; background: #fff; border-radius: 999px; padding: 6px 12px; font-size: 13px; cursor: pointer; min-height: 32px; }
   .btn.primary { background: var(--sugg); border-color: var(--sugg); color: #fff; }
   .btn.on { background: #e6f4ea; border-color: #2e7d32; color: #1b5e20; }
+  .btn.on.no { background: #fdecec; border-color: #c0392b; color: #a5281b; }
+  .acts { flex-wrap: wrap; }
   .acts { display: flex; gap: 6px; margin-top: 8px; }
   .names { font-size: 12px; color: #555; margin-top: 4px; }
 
   /* Place search */
+  /* Comments */
+  .cmts { margin-top: 8px; border-top: 1px solid #eef0f3; padding-top: 6px; }
+  .cmts .ctoggle, .popupfoot .del {
+    border: 0; background: transparent; cursor: pointer; padding: 6px 2px; min-height: 32px;
+    font: 600 12.5px var(--font); color: #475569;
+  }
+  .cmts .clist { max-height: 150px; overflow-y: auto; -webkit-overflow-scrolling: touch; margin: 2px 0 6px; }
+  .cmt { font-size: 12.5px; line-height: 1.35; padding: 4px 0; border-bottom: 1px solid #f3f4f6; }
+  .cmt b { font-size: 12.5px; }
+  .cmt .t { color: #9ca3af; font-size: 11px; margin-left: 4px; }
+  .cmt .x { float: right; border: 0; background: transparent; color: #b0b6bf; cursor: pointer; font-size: 12px; padding: 0 4px; }
+  .cempty { font-size: 12.5px; color: #9ca3af; padding: 4px 0; }
+  .cform { display: flex; gap: 6px; align-items: center; }
+  .cform input { min-width: 0; border: 1px solid #d5d9e0; border-radius: 999px; padding: 7px 11px; font: 16px var(--font); }
+  .cform input[name=author] { flex: 0 0 78px; }
+  .cform input[name=body] { flex: 1; }
+  .cform button { border: 0; border-radius: 999px; background: var(--sugg); color: #fff; font: 600 13px var(--font); padding: 8px 12px; min-height: 36px; cursor: pointer; }
+  .popupfoot { display: flex; justify-content: flex-end; margin-top: 2px; }
+  .popupfoot .del { color: #b91c1c; font-weight: 500; }
+  #sheetTabs { display: flex; gap: 4px; padding: 8px 12px 0; }
+  #sheetTabs button { border: 0; background: #f1f3f6; color: #444; border-radius: 999px; padding: 6px 12px; min-height: 32px; font: 600 13px var(--font); cursor: pointer; }
+  #sheetTabs button.on { background: #222; color: #fff; }
+  #chat { display: none; flex-direction: column; flex: 1; min-height: 0; padding: 6px 12px 12px; }
+  #spots.chat #chat { display: flex; }
+  #spots.chat #chips, #spots.chat #list { display: none; }
+  #chatList { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; min-height: 60px; }
+  #chatList .cmt { font-size: 13.5px; padding: 7px 0; }
+  #chatForm { padding-top: 8px; }
+
+  #alertBtn { color: #555; min-width: 32px; padding: 0 10px; }
+  #alertBtn.on { background: #0f766e; color: #fff; }
   #searchBtn { color: #0f766e; }
   #searchBtn.on { background: #0f766e; color: #fff; }
   #searchBox {
@@ -294,6 +328,7 @@
   <button id="spotsBtn" aria-expanded="false" aria-controls="spots">Spots (0) ▾</button>
   <button id="suggest" aria-pressed="false">+ Suggest</button>
   <button id="searchBtn" aria-expanded="false" aria-controls="searchBox" aria-label="Search places">🔍 Search</button>
+  <button id="alertBtn" aria-pressed="false" aria-label="Alerts for new spots" title="Alerts for new spots">🔔</button>
 </div>
 <div id="searchBox" role="search">
   <div class="srow">
@@ -308,8 +343,17 @@
 <aside id="spots" aria-label="Suggestions">
   <div class="grab"></div>
   <div class="hd"><span id="spotsTitle">Suggestions</span><button class="x" id="spotsClose" aria-label="Close">✕</button></div>
+  <div id="sheetTabs"><button data-tab="spots" class="on">📍 Spots</button><button data-tab="chat">💬 Chat</button></div>
   <div id="chips"></div>
   <div id="list"></div>
+  <div id="chat">
+    <div id="chatList"></div>
+    <form class="cform" id="chatForm" autocomplete="off">
+      <input name="author" placeholder="Name" maxlength="40" aria-label="Your name">
+      <input name="body" placeholder="Message everyone…" maxlength="500" aria-label="Message">
+      <button type="submit">Send</button>
+    </form>
+  </div>
 </aside>
 
 <div id="addWrap"><div id="addCard" role="dialog" aria-label="Suggest a place or event"></div></div>
@@ -406,11 +450,12 @@
     fromRow: function (r) {
       return { id: r.id, name: r.title, category: r.category || "other", date: r.date || null, time: r.time || "",
                by: r.added_by || "someone", ll: [r.lat, r.lng],
-               going: Array.isArray(r.going) ? r.going : [], votes: typeof r.votes === "number" ? r.votes : 0 };
+               going: Array.isArray(r.going) ? r.going : [], notGoing: Array.isArray(r.not_going) ? r.not_going : [],
+               votes: typeof r.votes === "number" ? r.votes : 0 };
     },
     toRow: function (s) {
       return { id: s.id, title: s.name, category: s.category || "other", date: s.date || null, time: s.time || null,
-               added_by: s.by || "someone", lat: s.ll[0], lng: s.ll[1], going: s.going || [], votes: voteCount(s) };
+               added_by: s.by || "someone", lat: s.ll[0], lng: s.ll[1], going: s.going || [], not_going: s.notGoing || [], votes: voteCount(s) };
     },
     loadLocal: function () {
       try { return JSON.parse(localStorage.getItem(this.KEY)) || []; } catch (e) { return []; }
@@ -438,7 +483,7 @@
       if (!self.remote()) return Promise.resolve();
       return fetch(self.url("?id=eq." + encodeURIComponent(s.id)), {
         method: "PATCH", headers: self.headers({ Prefer: "return=minimal" }),
-        body: JSON.stringify({ going: s.going || [], votes: voteCount(s) })
+        body: JSON.stringify({ going: s.going || [], not_going: s.notGoing || [], votes: voteCount(s) })
       }).then(function (r) { if (!r.ok) throw new Error(r.status); });
     },
     getName: function () { try { return localStorage.getItem(this.NAME_KEY) || ""; } catch (e) { return ""; } },
@@ -463,10 +508,10 @@
   }
 
   var toastTimer = null;
-  function toast(msg) {
+  function toast(msg, ms) {
     var t = document.getElementById("toast");
     t.textContent = msg; t.classList.add("on");
-    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove("on"); }, 3500);
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove("on"); }, ms || 3500);
   }
   function syncFailed() { toast("Couldn't sync — check your connection"); }
 
@@ -624,7 +669,10 @@
 
   function myName(promptText) {
     var n = Store.getName();
-    if (!n) { n = (prompt(promptText || "Your name?") || "").trim(); if (n) Store.setName(n); }
+    if (!n) {
+      n = (prompt(promptText || "Your name?") || "").trim();
+      if (n) { Store.setName(n); if (Push.sub) Push.save(Push.sub).catch(function () {}); }
+    }
     return n;
   }
   function toggle(arr, name) {
@@ -633,22 +681,27 @@
   }
   function changed(added) {
     Store.saveLocal(suggestions); drawSuggestions(); renderList();
-    if (added) Store.insert(added).catch(syncFailed);
+    if (added) Store.insert(added).then(function () { Push.notifyNew(added); }).catch(syncFailed);
   }
 
   function popupHtml(sg) {
     var me = Store.getName();
     var c = cat(sg.category);
     var going = sg.going || [];
+    var notGoing = sg.notGoing || [];
     var when = whenText(sg);
     return '<span class="badge" style="--c:' + c.color + '">' + esc(c.label) + "</span><br>" +
       "<b>" + esc(sg.name) + "</b>" +
       '<br><span class="sub">' + (when ? esc(when) + " · " : "") + "suggested by " + esc(sg.by || "someone") + "</span>" +
       '<div class="acts">' +
-        '<button class="btn' + (going.indexOf(me) >= 0 && me ? " on" : "") + '" data-act="going">✓ I\'m going · ' + going.length + "</button>" +
+        '<button class="btn' + (going.indexOf(me) >= 0 && me ? " on" : "") + '" data-act="going">✓ Going · ' + going.length + "</button>" +
+        '<button class="btn' + (notGoing.indexOf(me) >= 0 && me ? " on no" : "") + '" data-act="notgoing">✗ Can\'t make it' + (notGoing.length ? " · " + notGoing.length : "") + "</button>" +
         '<button class="btn' + (iVoted(sg) ? " on" : "") + '" data-act="vote">👍 ' + voteCount(sg) + "</button>" +
       "</div>" +
-      (going.length ? '<div class="names">Going: ' + going.map(esc).join(", ") + "</div>" : "");
+      (going.length ? '<div class="names">Going: ' + going.map(esc).join(", ") + "</div>" : "") +
+      (notGoing.length ? '<div class="names">Can\'t make it: ' + notGoing.map(esc).join(", ") + "</div>" : "") +
+      Comments.popupBlock(sg) +
+      '<div class="popupfoot"><button type="button" class="del" data-act="delete">Delete</button></div>';
   }
 
   function drawSuggestions() {
@@ -665,13 +718,28 @@
       expandOnPopup(m);
       m.on("popupopen", function (e) {
         var el = e.popup.getElement();
+        // Buttons re-render the popup content, which detaches the clicked element; without this the
+        // click would reach the map and close the popup.
+        L.DomEvent.disableClickPropagation(el);
+        L.DomEvent.on(el, "click dblclick mousedown touchstart pointerdown", L.DomEvent.stopPropagation);
         el.onclick = function (ev) {
+          if (Comments.handlePopupClick(ev, sg, e.popup)) return;
           var b = ev.target.closest("button[data-act]"); if (!b) return;
-          sg.going = sg.going || [];
-          if (b.dataset.act === "going") { var n = myName("Your name?"); if (!n) return; toggle(sg.going, n); }
+          if (b.dataset.act === "delete") { deleteSuggestion(sg); return; }
+          sg.going = sg.going || []; sg.notGoing = sg.notGoing || [];
+          var newlyGoing = null;
+          if (b.dataset.act === "going" || b.dataset.act === "notgoing") {
+            var n = myName("Your name?"); if (!n) return;
+            var mine = b.dataset.act === "going" ? sg.going : sg.notGoing;
+            var other = b.dataset.act === "going" ? sg.notGoing : sg.going;
+            var was = mine.indexOf(n) >= 0;
+            toggle(mine, n);
+            var oi = other.indexOf(n); if (oi >= 0) other.splice(oi, 1);
+            if (b.dataset.act === "going" && !was) newlyGoing = n;
+          }
           else if (!toggleVote(sg)) return;
           Store.saveLocal(suggestions);
-          Store.update(sg).catch(syncFailed);
+          Store.update(sg).then(function () { if (newlyGoing) Push.notifyGoing(sg, newlyGoing); }).catch(syncFailed);
           e.popup.setContent(popupHtml(sg));
           renderList();
         };
@@ -934,12 +1002,275 @@
   });
   map.on("click", function () { if (!placing) clearSearchPin(); });
 
+  // ---------- Push alerts for new spots (Web Push via Supabase Edge Function) ----------
+  var VAPID_PUBLIC_KEY = "BI6UPl5a_FL5TQeWhFL60mZPzcIOMDDJXB5qpBOujpyAu-xYOkzB5CkgJG77vu32rfXZOnVtd-Tf0IwUTWxlIEg";
+  var Push = {
+    btn: document.getElementById("alertBtn"),
+    sub: null,
+    supported: function () { return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window; },
+    isIOS: function () {
+      var ua = navigator.userAgent || "";
+      return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    },
+    standalone: function () {
+      return (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+    },
+    keyBytes: function (b64) {
+      var s = (b64 + "=".repeat((4 - b64.length % 4) % 4)).replace(/-/g, "+").replace(/_/g, "/");
+      var raw = atob(s), out = new Uint8Array(raw.length);
+      for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+      return out;
+    },
+    rpc: function (fn, args) {
+      return fetch(SUPABASE_URL + "/rest/v1/rpc/" + fn, { method: "POST", headers: Store.headers(), body: JSON.stringify(args) })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); });
+    },
+    save: function (sub) {
+      var j = sub.toJSON();
+      var args = { p_endpoint: sub.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth };
+      var nm = Store.getName(); if (nm) args.p_display_name = nm;
+      return this.rpc("save_push_subscription", args);
+    },
+    render: function () {
+      var on = !!this.sub;
+      this.btn.classList.toggle("on", on);
+      this.btn.setAttribute("aria-pressed", on);
+      this.btn.textContent = on ? "🔔 On" : "🔔";
+    },
+    init: function () {
+      var self = this;
+      self.render();
+      if (!self.supported() || !Store.remote()) return;
+      navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); })
+        .then(function (sub) {
+          self.sub = sub;
+          self.render();
+          if (sub && Notification.permission === "granted") self.save(sub).catch(function () {});
+        }).catch(function () {});
+    },
+    enable: function () {
+      var self = this;
+      if (self.isIOS() && !self.standalone()) {
+        toast("On iPhone, tap Share \u2192 Add to Home Screen first, then open the app from your Home Screen to turn on alerts.", 7000);
+        return;
+      }
+      if (!self.supported()) { toast("Alerts aren't supported in this browser"); return; }
+      Notification.requestPermission().then(function (perm) {
+        if (perm !== "granted") { toast("Alerts are blocked \u2014 allow notifications in your browser settings"); return; }
+        return navigator.serviceWorker.ready.then(function (reg) {
+          return reg.pushManager.getSubscription().then(function (existing) {
+            return existing || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: self.keyBytes(VAPID_PUBLIC_KEY) });
+          });
+        }).then(function (sub) {
+          return self.save(sub).then(function () { self.sub = sub; self.render(); toast("Alerts on \u2014 you'll be notified when someone suggests a spot"); });
+        });
+      }).catch(function () { toast("Couldn't turn on alerts \u2014 check your connection"); });
+    },
+    disable: function () {
+      var self = this, sub = self.sub;
+      if (!sub) return;
+      self.rpc("remove_push_subscription", { p_endpoint: sub.endpoint }).catch(function () {})
+        .then(function () { return sub.unsubscribe(); })
+        .then(function () { self.sub = null; self.render(); toast("Alerts off"); })
+        .catch(function () { toast("Couldn't turn off alerts"); });
+    },
+    notifyGoing: function (sg, name) {
+      if (!Store.remote() || !sg || !sg.id) return;
+      var body = { suggestion_id: sg.id, type: "going", name: name };
+      if (this.sub) body.sender_endpoint = this.sub.endpoint;
+      try {
+        fetch(SUPABASE_URL + "/functions/v1/send-push", {
+          method: "POST", headers: { apikey: SUPABASE_ANON_KEY, "Content-Type": "application/json" },
+          body: JSON.stringify(body), keepalive: true
+        }).catch(function () {});
+      } catch (e) {}
+    },
+    notifyComment: function (commentId) {
+      if (!Store.remote() || !commentId) return;
+      var body = { type: "comment", comment_id: commentId };
+      if (this.sub) body.sender_endpoint = this.sub.endpoint;
+      try {
+        fetch(SUPABASE_URL + "/functions/v1/send-push", {
+          method: "POST", headers: { apikey: SUPABASE_ANON_KEY, "Content-Type": "application/json" },
+          body: JSON.stringify(body), keepalive: true
+        }).catch(function () {});
+      } catch (e) {}
+    },
+    notifyNew: function (sg) {
+      if (!Store.remote() || !sg || !sg.id) return;
+      var body = { suggestion_id: sg.id };
+      if (this.sub) body.sender_endpoint = this.sub.endpoint;
+      try {
+        fetch(SUPABASE_URL + "/functions/v1/send-push", {
+          method: "POST", headers: { apikey: SUPABASE_ANON_KEY, "Content-Type": "application/json" },
+          body: JSON.stringify(body), keepalive: true
+        }).catch(function () {});
+      } catch (e) {}
+    }
+  };
+  Push.btn.addEventListener("click", function () { Push.sub ? Push.disable() : Push.enable(); });
+  window.addEventListener("load", function () { setTimeout(function () { Push.init(); }, 500); });
+
+
+  // ---------- Comments (event comments + trip chat) ----------
+  var Comments = {
+    all: [],
+    open: {},
+    url: function (q) { return SUPABASE_URL + "/rest/v1/comments" + (q || ""); },
+    forSuggestion: function (id) { return this.all.filter(function (c) { return c.suggestion_id === id; }); },
+    general: function () { return this.all.filter(function (c) { return !c.suggestion_id; }); },
+    load: function () {
+      var self = this;
+      if (!Store.remote()) return;
+      fetch(self.url("?select=*&order=created_at.asc"), { headers: Store.headers(), cache: "no-store" })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (rows) {
+          var before = JSON.stringify(self.all);
+          self.all = rows || [];
+          if (JSON.stringify(self.all) === before) return;
+          self.renderChat();
+          self.refreshOpenPopup();
+        }).catch(function () {});
+    },
+    timeLabel: function (iso) {
+      var d = new Date(iso);
+      return d.toLocaleString("en-NZ", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+    },
+    itemHtml: function (c) {
+      return '<div class="cmt"><button type="button" class="x" data-delc="' + esc(c.id) + '" aria-label="Delete comment" title="Delete comment">\u2715</button>' +
+        "<b>" + esc(c.author) + '</b><span class="t">' + esc(this.timeLabel(c.created_at)) + "</span><br>" + esc(c.body) + "</div>";
+    },
+    formHtml: function (sid) {
+      return '<form class="cform" data-cform="' + esc(sid || "") + '" autocomplete="off">' +
+        '<input name="author" placeholder="Name" maxlength="40" value="' + esc(Store.getName()) + '" aria-label="Your name">' +
+        '<input name="body" placeholder="Add a comment..." maxlength="500" aria-label="Comment">' +
+        '<button type="submit">Post</button></form>';
+    },
+    popupBlock: function (sg) {
+      var list = this.forSuggestion(sg.id), open = !!this.open[sg.id];
+      return '<div class="cmts"><button type="button" class="ctoggle" data-ctoggle="' + esc(sg.id) + '">\uD83D\uDCAC Comments (' + list.length + ") " + (open ? "\u25B4" : "\u25BE") + "</button>" +
+        (open ? '<div class="clist">' + (list.length ? list.map(this.itemHtml.bind(this)).join("") : '<div class="cempty">No comments yet</div>') + "</div>" + this.formHtml(sg.id) : "") +
+        "</div>";
+    },
+    renderChat: function () {
+      var el = document.getElementById("chatList"); if (!el) return;
+      var list = this.general();
+      var atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 30;
+      el.innerHTML = list.length ? list.map(this.itemHtml.bind(this)).join("") : '<div class="cempty">No messages yet</div>';
+      if (atBottom) el.scrollTop = el.scrollHeight;
+      var tab = document.querySelector('#sheetTabs [data-tab=chat]');
+      if (tab) tab.textContent = "\uD83D\uDCAC Chat" + (list.length ? " (" + list.length + ")" : "");
+      var f = document.getElementById("chatForm");
+      if (f && !f.author.value) f.author.value = Store.getName();
+    },
+    redrawPopups: function () {
+      for (var sid in suggMarkers) { var m = suggMarkers[sid]; if (m.isPopupOpen()) { var sg = suggestions.filter(function (s) { return s.id === sid; })[0]; if (sg) m.setPopupContent(popupHtml(sg)); } }
+    },
+    refreshOpenPopup: function () {
+      var ae = document.activeElement;
+      if (ae && ae.closest && ae.closest(".leaflet-popup")) return;
+      this.redrawPopups();
+    },
+    post: function (sid, author, body) {
+      var self = this;
+      author = (author || "").trim().slice(0, 40); body = (body || "").trim().slice(0, 500);
+      if (!body) return Promise.resolve(false);
+      if (!author) { author = myName("Your name?"); if (!author) return Promise.resolve(false); }
+      Store.setName(author);
+      if (Push.sub) Push.save(Push.sub).catch(function () {});
+      return fetch(self.url(), { method: "POST", headers: Store.headers({ Prefer: "return=representation" }),
+        body: JSON.stringify({ suggestion_id: sid || null, author: author, body: body }) })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (rows) {
+          var c = rows && rows[0];
+          if (c) { self.all.push(c); Push.notifyComment(c.id); }
+          self.renderChat();
+          return true;
+        })
+        .catch(function () { toast("Couldn't post - check your connection"); return false; });
+    },
+    remove: function (id) {
+      var self = this;
+      if (!confirm("Delete this comment?")) return;
+      var code = prompt("Passcode to delete:"); if (code === null) return;
+      fetch(SUPABASE_URL + "/rest/v1/rpc/delete_comment", { method: "POST", headers: Store.headers(), body: JSON.stringify({ p_id: id, p_passcode: String(code).trim() }) })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (ok) {
+          if (ok !== true) { toast("Wrong passcode"); return; }
+          self.all = self.all.filter(function (c) { return c.id !== id; });
+          self.renderChat();
+          self.redrawPopups();
+        }).catch(function () { toast("Couldn't delete - check your connection"); });
+    },
+    handlePopupClick: function (ev, sg, popup) {
+      var t = ev.target.closest("[data-ctoggle]");
+      if (t) {
+        this.open[sg.id] = !this.open[sg.id];
+        popup.setContent(popupHtml(sg));
+        if (this.open[sg.id]) { var l = popup.getElement().querySelector(".clist"); if (l) l.scrollTop = l.scrollHeight; }
+        return true;
+      }
+      var d = ev.target.closest("[data-delc]");
+      if (d) { this.remove(d.dataset.delc); return true; }
+      return false;
+    }
+  };
+  document.addEventListener("submit", function (e) {
+    var f = e.target.closest && e.target.closest("form[data-cform]"); if (!f) return;
+    e.preventDefault();
+    var sid = f.dataset.cform || null;
+    Comments.post(sid, f.author.value, f.body.value).then(function (ok) {
+      if (!ok) return;
+      f.body.value = "";
+      var m = sid && suggMarkers[sid];
+      if (m && m.isPopupOpen()) {
+        var sg = suggestions.filter(function (s) { return s.id === sid; })[0];
+        if (sg) { m.setPopupContent(popupHtml(sg)); var l = m.getPopup().getElement().querySelector(".clist"); if (l) l.scrollTop = l.scrollHeight; }
+      }
+    });
+  });
+  document.getElementById("chatForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var f = e.target;
+    Comments.post(null, f.author.value, f.body.value).then(function (ok) { if (ok) { f.body.value = ""; var l = document.getElementById("chatList"); l.scrollTop = l.scrollHeight; } });
+  });
+  document.getElementById("chatList").addEventListener("click", function (e) {
+    var d = e.target.closest("[data-delc]"); if (d) Comments.remove(d.dataset.delc);
+  });
+  document.getElementById("sheetTabs").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-tab]"); if (!b) return;
+    spotsEl.classList.toggle("chat", b.dataset.tab === "chat");
+    document.querySelectorAll("#sheetTabs button").forEach(function (x) { x.classList.toggle("on", x === b); });
+    document.getElementById("spotsTitle").textContent = b.dataset.tab === "chat" ? "Trip chat" : "Suggestions" + (suggestions.length ? " (" + suggestions.length + ")" : "");
+    if (b.dataset.tab === "chat") { Comments.load(); Comments.renderChat(); var l = document.getElementById("chatList"); l.scrollTop = l.scrollHeight; }
+  });
+
+  // ---------- Passcode-protected delete ----------
+  function deleteSuggestion(sg) {
+    if (!confirm('Delete "' + sg.name + '"?')) return;
+    var code = prompt("Passcode to delete:"); if (code === null) return;
+    fetch(SUPABASE_URL + "/rest/v1/rpc/delete_suggestion", { method: "POST", headers: Store.headers(), body: JSON.stringify({ p_id: sg.id, p_passcode: String(code).trim() }) })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (ok) {
+        if (ok !== true) { toast("Wrong passcode"); return; }
+        map.closePopup();
+        suggestions = suggestions.filter(function (s) { return s.id !== sg.id; });
+        Comments.all = Comments.all.filter(function (c) { return c.suggestion_id !== sg.id; });
+        Store.saveLocal(suggestions); drawSuggestions(); renderList();
+        toast("Deleted");
+      }).catch(function () { toast("Couldn't delete - check your connection"); });
+  }
+
   showAll();
   setDay(0);
   var warnedOffline = false;
   function refresh(initial) {
     Store.load(function (list, online) {
-      suggestions = list || []; drawSuggestions(); renderList();
+      suggestions = list || [];
+      var ae = document.activeElement;
+      if (!initial && ae && ae.closest && ae.closest(".leaflet-popup")) { renderList(); Comments.load(); return; }
+      drawSuggestions(); renderList();
+      Comments.load();
       if (!online && (initial || !warnedOffline)) { toast("Offline — showing saved suggestions"); warnedOffline = true; }
       if (online) warnedOffline = false;
     });

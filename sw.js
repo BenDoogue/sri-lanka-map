@@ -1,6 +1,7 @@
-// Sri Lanka 2027 map – app shell service worker
-var CACHE = "sri-lanka-map-v1";
+// Sri Lanka 2027 map – app shell service worker + push alerts
+var CACHE = "sri-lanka-map-v2";
 var SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
+var APP_URL = "https://bendoogue.github.io/sri-lanka-map/";
 
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
@@ -42,4 +43,30 @@ self.addEventListener("fetch", function (e) {
       return m || net;
     }));
   }
+});
+
+// ---------- Push notifications ----------
+self.addEventListener("push", function (e) {
+  var data = {};
+  try { data = e.data ? e.data.json() : {}; } catch (err) { data = { body: e.data ? e.data.text() : "" }; }
+  var title = data.title || "New Sri Lanka spot";
+  e.waitUntil(self.registration.showNotification(title, {
+    body: data.body || "Someone suggested a new spot",
+    icon: "./icon-192.png",
+    badge: "./icon-192.png",
+    tag: data.tag || undefined,
+    data: { url: data.url || APP_URL }
+  }));
+});
+
+self.addEventListener("notificationclick", function (e) {
+  e.notification.close();
+  var url = (e.notification.data && e.notification.data.url) || APP_URL;
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (c.url.indexOf(self.registration.scope) === 0 && "focus" in c) return c.focus();
+    }
+    if (self.clients.openWindow) return self.clients.openWindow(url);
+  }));
 });
