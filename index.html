@@ -553,7 +553,7 @@
   }
 
   // ---------- Map ----------
-  var map = L.map("map", { zoomControl: true });
+  var map = L.map("map", { zoomControl: true, trackResize: false });
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -1304,8 +1304,7 @@
   refresh(true);
   // Pick up other people's suggestions, RSVPs and votes every 15 seconds.
   setInterval(function () { if (!document.hidden && !placing) refresh(false); }, 15000);
-  // Keep map sized on viewport changes without moving or closing popups (e.g. when mobile keyboard opens).
-  window.addEventListener("resize", function () { map.invalidateSize(); });
+
 
   // Offline app shell (PWA). Only caches same-origin files; Supabase and map tiles are untouched.
   if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
