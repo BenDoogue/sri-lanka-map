@@ -207,6 +207,7 @@
   .btn.primary { background: var(--sugg); border-color: var(--sugg); color: #fff; }
   .btn.on { background: #e6f4ea; border-color: #2e7d32; color: #1b5e20; }
   .btn.on.no { background: #fdecec; border-color: #c0392b; color: #a5281b; }
+  a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   .acts { flex-wrap: wrap; }
   .acts { display: flex; gap: 6px; margin-top: 8px; }
   .names { font-size: 12px; color: #555; margin-top: 4px; }
@@ -565,9 +566,16 @@
   });
 
   var markers = {};
+  function mapsUrl(ll, label) {
+    var lat = ll[0], lng = ll[1];
+    var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (isIOS) return "https://maps.apple.com/?ll=" + lat + "," + lng + "&q=" + encodeURIComponent(label || (lat + "," + lng));
+    return "https://www.google.com/maps/search/?api=1&query=" + lat + "," + lng;
+  }
+
   STOPS.forEach(function (s) {
     markers[s.k] = L.marker(s.ll, { title: s.name }).addTo(map)
-      .bindPopup("<b>" + s.n + ". " + esc(s.name) + "</b><br>" + esc(s.stay) + '<br><span class="sub">' + esc(s.dates) + "</span>");
+      .bindPopup("<b>" + s.n + ". " + esc(s.name) + "</b><br>" + esc(s.stay) + '<br><span class="sub">' + esc(s.dates) + '</span><div class="acts"><a class="btn" href="' + esc(mapsUrl(s.ll, s.stay || s.name)) + '" target="_blank" rel="noopener">📍 Open in Maps</a></div>');
   });
   function drawStops(activeKeys) {
     STOPS.forEach(function (s) {
@@ -697,6 +705,7 @@
         '<button class="btn' + (going.indexOf(me) >= 0 && me ? " on" : "") + '" data-act="going">✓ Going · ' + going.length + "</button>" +
         '<button class="btn' + (notGoing.indexOf(me) >= 0 && me ? " on no" : "") + '" data-act="notgoing">✗ Can\'t make it' + (notGoing.length ? " · " + notGoing.length : "") + "</button>" +
         '<button class="btn' + (iVoted(sg) ? " on" : "") + '" data-act="vote">👍 ' + voteCount(sg) + "</button>" +
+        '<a class="btn" href="' + esc(mapsUrl(sg.ll, sg.name)) + '" target="_blank" rel="noopener">📍 Open in Maps</a>' +
       "</div>" +
       (going.length ? '<div class="names">Going: ' + going.map(esc).join(", ") + "</div>" : "") +
       (notGoing.length ? '<div class="names">Can\'t make it: ' + notGoing.map(esc).join(", ") + "</div>" : "") +
