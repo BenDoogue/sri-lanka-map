@@ -1197,6 +1197,7 @@
           var c = rows && rows[0];
           if (c) { self.all.push(c); Push.notifyComment(c.id); }
           self.renderChat();
+          toast("Comment added");
           return true;
         })
         .catch(function () { toast("Couldn't post - check your connection"); return false; });
@@ -1230,8 +1231,13 @@
   document.addEventListener("submit", function (e) {
     var f = e.target.closest && e.target.closest("form[data-cform]"); if (!f) return;
     e.preventDefault();
+    var btn = f.querySelector("button[type=submit]");
+    if (btn && btn.disabled) return;
+    var oldTxt = btn ? btn.textContent : "";
+    if (btn) { btn.disabled = true; btn.textContent = "Posting…"; }
     var sid = f.dataset.cform || null;
     Comments.post(sid, f.author.value, f.body.value).then(function (ok) {
+      if (btn) { btn.disabled = false; btn.textContent = oldTxt; }
       if (!ok) return;
       f.body.value = "";
       var m = sid && suggMarkers[sid];
@@ -1244,7 +1250,14 @@
   document.getElementById("chatForm").addEventListener("submit", function (e) {
     e.preventDefault();
     var f = e.target;
-    Comments.post(null, f.author.value, f.body.value).then(function (ok) { if (ok) { f.body.value = ""; var l = document.getElementById("chatList"); l.scrollTop = l.scrollHeight; } });
+    var btn = f.querySelector("button[type=submit]");
+    if (btn && btn.disabled) return;
+    var oldTxt = btn ? btn.textContent : "";
+    if (btn) { btn.disabled = true; btn.textContent = "Posting…"; }
+    Comments.post(null, f.author.value, f.body.value).then(function (ok) {
+      if (btn) { btn.disabled = false; btn.textContent = oldTxt; }
+      if (ok) { f.body.value = ""; var l = document.getElementById("chatList"); l.scrollTop = l.scrollHeight; }
+    });
   });
   document.getElementById("chatList").addEventListener("click", function (e) {
     var d = e.target.closest("[data-delc]"); if (d) Comments.remove(d.dataset.delc);
