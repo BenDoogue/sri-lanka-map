@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>Sri Lanka Jan 2027 – Map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<style>
+  :root { --blue: #1f6feb; --here: #e8590c; --sugg: #7c3aed; --font: -apple-system, "Segoe UI", Roboto, sans-serif; }
+  html, body { margin: 0; padding: 0; height: 100%; font-family: var(--font); }
+  #map { width: 100vw; height: 100vh; }
+  button { font-family: inherit; -webkit-tap-highlight-color: transparent; }
+
+  /* Stop pins */
+  .pin {
+    width: 28px; height: 28px; border-radius: 50%;
+    background: var(--blue); color: #fff; border: 2px solid #fff;
+    box-shadow: 0 1px 4px rgba(0,0,0,.4);
+    font: 700 14px/28px var(--font); text-align: center;
+    transition: transform .15s;
+  }
+  .pin.air { background: #444; }
+  .pin.active { transform: scale(1.2); box-shadow: 0 0 0 4px rgba(31,111,235,.3), 0 1px 4px rgba(0,0,0,.4); }
+
+  /* "You are here" */
+  .here { position: relative; width: 22px; height: 22px; }
+  .ring {
+    width: 46px; height: 46px; border-radius: 50%; box-sizing: border-box;
+    border: 4px solid var(--here); box-shadow: 0 0 0 3px rgba(232,89,12,.25), inset 0 0 0 2px rgba(232,89,12,.25);
+    animation: ringpulse 1.8s ease-in-out infinite;
+  }
+  @keyframes ringpulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+  .here i {
+    position: absolute; inset: 0; border-radius: 50%;
+    background: var(--here); border: 3px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.45);
+  }
+  .here::before {
+    content: ""; position: absolute; inset: -9px; border-radius: 50%;
+    background: rgba(232,89,12,.35); animation: pulse 1.8s ease-out infinite;
+  }
+  @keyframes pulse { 0% { transform: scale(.5); opacity: 1; } 100% { transform: scale(1.4); opacity: 0; } }
+
+  /* Suggested pins (colour set per category) */
+  .sugg {
+    width: 24px; height: 24px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+    background: var(--c, #475569); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4);
+  }
+  .sugg span { display: block; width: 8px; height: 8px; margin: 8px; border-radius: 50%; background: #fff; }
+  .sugg.dim { opacity: .4; }
+  .leaflet-popup-content { margin: 10px 14px; font: 14px/1.4 var(--font); }
+  .leaflet-popup-content b { font-size: 15px; }
+  .leaflet-popup-content .sub { color: #555; }
+  .badge {
+    display: inline-block; padding: 1px 8px; border-radius: 999px; margin-bottom: 4px;
+    background: var(--c); color: #fff; font-size: 11px; font-weight: 600;
+  }
+
+  /* Top controls */
+  #bar {
+    position: absolute; top: 12px; right: 12px; z-index: 650;
+    display: flex; gap: 4px; padding: 4px;
+    background: rgba(255,255,255,.92); border-radius: 999px;
+    box-shadow: 0 1px 6px rgba(0,0,0,.25);
+    max-width: calc(100vw - 76px); overflow-x: auto;
+  }
+  #bar button {
+    border: 0; background: transparent; cursor: pointer;
+    padding: 6px 11px; border-radius: 999px;
+    font-size: 13px; color: #222; white-space: nowrap;
+  }
+  #bar button:hover, #bar button:focus-visible { background: #e8eefc; outline: none; }
+
+  #tools { position: absolute; top: 92px; left: 10px; z-index: 650; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  #tools button {
+    border: 0; cursor: pointer; height: 32px; padding: 0 12px; border-radius: 999px;
+    background: #fff; font-weight: 600; font-size: 13px; box-shadow: 0 1px 5px rgba(0,0,0,.3); white-space: nowrap;
+  }
+  #suggest { color: var(--sugg); min-width: 32px; }
+  #suggest.on { background: var(--sugg); color: #fff; }
+  #spotsBtn { color: #222; }
+  #spotsBtn.on { background: #222; color: #fff; }
+  #hint {
+    position: absolute; top: 96px; left: 190px; z-index: 650; display: none;
+    padding: 6px 10px; border-radius: 999px; background: rgba(0,0,0,.75); color: #fff; font-size: 12px;
+  }
+  #hint.on { display: block; }
+  .placing .leaflet-container { cursor: crosshair; }
+
+  /* Suggestions panel: desktop dropdown (top-left), mobile bottom sheet */
+  #spots {
+    position: absolute; z-index: 1200; display: none; flex-direction: column;
+    top: 172px; left: 10px; width: 320px; max-height: 55vh;
+    background: #fff; border-radius: 14px; box-shadow: 0 4px 18px rgba(0,0,0,.25); overflow: hidden;
+  }
+  #spots.open { display: flex; }
+  #spots .hd { display: flex; align-items: center; justify-content: space-between; padding: 10px 8px 4px 14px; font-weight: 700; font-size: 15px; }
+  #spots .x { border: 0; background: #eef1f5; width: 32px; height: 32px; border-radius: 50%; cursor: pointer; font-size: 14px; }
+  #spots .grab { display: none; }
+  #chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 12px 8px; flex: none; }
+  #chips button {
+    border: 1px solid #ddd; background: #fff; border-radius: 999px; padding: 5px 10px;
+    font-size: 12px; cursor: pointer; white-space: nowrap; display: flex; align-items: center; gap: 5px;
+  }
+  #chips button.on { background: #222; border-color: #222; color: #fff; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c, #475569); flex: none; }
+  #list { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 0 6px 8px; }
+  .item {
+    display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; box-sizing: border-box;
+    border: 0; border-top: 1px solid #f0f0f0; background: #fff; text-align: left; padding: 7px 8px; cursor: pointer;
+  }
+  .item:hover, .item:active { background: #f6f7f9; }
+  .item .txt { flex: 1; min-width: 0; }
+  .item .t { display: block; font-size: 14px; font-weight: 600; color: #222; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .m { display: block; font-size: 12px; color: #666; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .cnt { font-size: 12px; color: #444; white-space: nowrap; }
+  .empty { padding: 18px 14px; font-size: 13px; color: #666; text-align: center; }
+
+  /* Add-suggestion form (fixed card, always above map controls) */
+  #addWrap { position: fixed; inset: 0; z-index: 1500; display: none; background: rgba(0,0,0,.18); }
+  #addWrap.open { display: block; }
+  #addCard {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: min(320px, calc(100vw - 24px)); box-sizing: border-box;
+    background: #fff; border-radius: 16px; padding: 14px 16px 14px; box-shadow: 0 6px 24px rgba(0,0,0,.3);
+  }
+  #addCard .form { min-width: 0; gap: 8px; }
+  #addCard .form input { min-height: 40px; font-size: 16px; }
+  #addCard .cats button { min-height: 34px; }
+  #addCard .btn { min-height: 40px; padding: 6px 16px; }
+  @media (max-width: 600px) {
+    #addCard { top: auto; bottom: 0; transform: translateX(-50%); width: 100vw; border-radius: 18px 18px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  }
+
+  #toast {
+    position: absolute; left: 50%; top: 60px; transform: translateX(-50%); z-index: 1600; display: none;
+    padding: 8px 14px; border-radius: 999px; background: rgba(30,30,30,.9); color: #fff; font-size: 13px; white-space: nowrap;
+  }
+  #toast.on { display: block; }
+
+  /* Timeline + date display (bottom) */
+  #tl {
+    position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 650;
+    width: min(560px, calc(100vw - 24px)); box-sizing: border-box;
+    padding: 10px 16px 8px; background: rgba(255,255,255,.95); border-radius: 16px;
+    box-shadow: 0 2px 10px rgba(0,0,0,.25);
+  }
+  #tl .row { display: flex; align-items: baseline; gap: 10px; }
+  #date { font-weight: 700; font-size: 15px; white-space: nowrap; }
+  #where { font-size: 13px; color: #333; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #where .dot { width: 9px; height: 9px; background: var(--here); margin-right: 6px; }
+  #range { margin-left: auto; font-size: 12px; color: #666; white-space: nowrap; }
+  .srow { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+  .srow button {
+    border: 0; background: #eef1f5; width: 32px; height: 32px; border-radius: 50%;
+    cursor: pointer; font-size: 12px; color: #222; flex: none;
+  }
+  #slider { flex: 1; accent-color: var(--here); margin: 0; height: 28px; }
+  #ticks { display: flex; justify-content: space-between; margin: 0 42px; font-size: 10px; color: #888; }
+  #ticks span.travel { color: var(--here); font-weight: 700; }
+
+  /* Suggestion form + popup */
+  .form { display: flex; flex-direction: column; gap: 6px; min-width: 220px; }
+  .form input[type=text], .form input:not([type]), .form input[type=date] { font: 14px var(--font); padding: 7px 8px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; width: 100%; }
+  .form .lbl { font-size: 12px; color: #555; }
+  .cats { display: flex; flex-wrap: wrap; gap: 5px; }
+  .cats button {
+    border: 1px solid #ddd; background: #fff; border-radius: 999px; padding: 5px 9px; font-size: 12px; cursor: pointer;
+    display: flex; align-items: center; gap: 5px;
+  }
+  .cats button.on { border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c); font-weight: 600; }
+  .two { display: flex; gap: 6px; }
+  .two > * { flex: 1; min-width: 0; }
+  .form .btns { display: flex; gap: 6px; justify-content: flex-end; }
+  .btn { border: 1px solid #ccc; background: #fff; border-radius: 999px; padding: 6px 12px; font-size: 13px; cursor: pointer; min-height: 32px; }
+  .btn.primary { background: var(--sugg); border-color: var(--sugg); color: #fff; }
+  .btn.on { background: #e6f4ea; border-color: #2e7d32; color: #1b5e20; }
+  .acts { display: flex; gap: 6px; margin-top: 8px; }
+  .names { font-size: 12px; color: #555; margin-top: 4px; }
+
+  @media (max-width: 600px) {
+    #bar { top: 10px; right: 8px; left: 8px; max-width: none; justify-content: space-between; padding: 3px; }
+    #bar button { padding: 0 4px; height: 34px; font-size: 12px; }
+    .leaflet-top.leaflet-left { top: 46px; }
+    #tools { top: 88px; left: 10px; flex-direction: row; }
+    #tools button { height: 40px; min-width: 40px; font-size: 14px; }
+    #hint { top: 134px; left: 10px; }
+    .row { flex-wrap: wrap; gap: 2px 8px; }
+    #where { white-space: normal; }
+    #range { margin-left: 0; font-size: 11px; }
+    #tl { bottom: 18px; padding: 9px 12px 6px; }
+    #date { font-size: 14px; }
+
+    #spots {
+      top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 44vh; max-height: 44vh;
+      border-radius: 18px 18px 0 0; transform: translateY(105%); transition: transform .25s ease;
+      display: flex; padding-bottom: env(safe-area-inset-bottom);
+      box-shadow: 0 -4px 20px rgba(0,0,0,.25);
+    }
+    #spots.open { transform: translateY(0); }
+    #spots .grab { display: block; width: 40px; height: 4px; border-radius: 2px; background: #d0d5dd; margin: 8px auto 0; }
+    #spots .hd { padding-top: 4px; }
+    #spots .x { width: 40px; height: 40px; }
+    #chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    #chips::-webkit-scrollbar { display: none; }
+    #chips button { padding: 8px 12px; font-size: 13px; }
+    #bar button { padding: 0 2px; font-size: 11.5px; }
+  }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="toast" role="status"></div>
+
+<nav id="bar" aria-label="Jump to stop">
+  <button data-k="all">All</button>
+  <button data-k="cmb">Colombo</button>
+  <button data-k="hik">Hikkaduwa</button>
+  <button data-k="aha">Ahangama</button>
+  <button data-k="hir">Hiriketiya</button>
+</nav>
+
+<div id="tools">
+  <button id="spotsBtn" aria-expanded="false" aria-controls="spots">Spots (0) ▾</button>
+  <button id="suggest" aria-pressed="false">+ Suggest</button>
+</div>
+<div id="hint">Tap the map to drop a pin</div>
+
+<aside id="spots" aria-label="Suggestions">
+  <div class="grab"></div>
+  <div class="hd"><span id="spotsTitle">Suggestions</span><button class="x" id="spotsClose" aria-label="Close">✕</button></div>
+  <div id="chips"></div>
+  <div id="list"></div>
+</aside>
+
+<div id="addWrap"><div id="addCard" role="dialog" aria-label="Suggest a place or event"></div></div>
+
+<section id="tl" aria-label="Trip timeline">
+  <div class="row">
+    <span id="date"></span>
+    <span id="where"></span>
+    <span id="range"></span>
+  </div>
+  <div class="srow">
+    <button id="prev" aria-label="Previous day">◀</button>
+    <input id="slider" type="range" min="0" max="13" step="1" value="0" aria-label="Trip date">
+    <button id="next" aria-label="Next day">▶</button>
+  </div>
+  <div id="ticks"></div>
+</section>
+
+<script>
+  // ============================================================
+  //  SUPABASE sync: suggestions are shared across everyone's phones.
+  //  Table "suggestions": id uuid, title, category, date text, time text, added_by,
+  //  lat, lng, going jsonb (array of names), votes integer (count), created_at.
+  //  votes is a shared count; each phone remembers which ones it voted for.
+  //  If the URL/key are emptied, the map falls back to localStorage (this device only).
+  // ============================================================
+  var SUPABASE_URL = "https://mcobtmoashtnxlbdhrfq.supabase.co";
+  var SUPABASE_ANON_KEY = "sb_publishable_3Gp25Y7DSJevVAcyoC2dkA_Pp25MDB5";
+
+  // ---------- Activity types and their colours ----------
+  var CATEGORIES = [
+    { id: "food",        label: "Food & Drink",  color: "#e11d48" },
+    { id: "sightseeing", label: "Sightseeing",   color: "#7c3aed" },
+    { id: "activity",    label: "Activity",      color: "#0d9488" },
+    { id: "beach",       label: "Beach & Surf",  color: "#0284c7" },
+    { id: "nightlife",   label: "Nightlife",     color: "#db2777" },
+    { id: "other",       label: "Other",         color: "#475569" }
+  ];
+  function cat(id) { return CATEGORIES.filter(function (c) { return c.id === id; })[0] || CATEGORIES[CATEGORIES.length - 1]; }
+
+  // ---------- Data: add or edit stops here ----------
+  // Coordinates taken from the existing Sri Lanka 2027 site (app.js BASES / CMB).
+  var STOPS = [
+    { k: "cmb", n: 1, name: "Colombo Airport (CMB)", stay: "Bandaranaike International Airport", dates: "Arrive 5 Jan · Depart 18 Jan", ll: [7.1808, 79.8841], air: true },
+    { k: "hik", n: 2, name: "Hikkaduwa", stay: "IBSON Villa, Seenigama", dates: "6–10 Jan", ll: [6.1630, 80.0905] },
+    { k: "aha", n: 3, name: "Ahangama", stay: "Kabalana Palm Paradise", dates: "10–13 Jan", ll: [5.9730, 80.3560] },
+    { k: "hir", n: 4, name: "Hiriketiya", stay: "Emma's Sea View", dates: "13–17 Jan", ll: [5.9636, 80.7072] }
+  ];
+  var PINS = STOPS; // alias
+
+  // ---------- Data: route legs (drawn from -> to) ----------
+  var ROUTES = [
+    { id: "r1", from: "cmb", to: "hik" },
+    { id: "r2", from: "hik", to: "aha" },
+    { id: "r3", from: "aha", to: "hir" },
+    { id: "r4", from: "hir", to: "cmb" }
+  ];
+
+  // ---------- Data: one entry per trip day ----------
+  // at: stop key where you are that day.  leg: route id while travelling that day.
+  var DAYS = [
+    { d: "2027-01-05", leg: "r1", note: "Arrive CMB 11:25 PM, on to Hikkaduwa" },
+    { d: "2027-01-06", at: "hik" },
+    { d: "2027-01-07", at: "hik" },
+    { d: "2027-01-08", at: "hik" },
+    { d: "2027-01-09", at: "hik" },
+    { d: "2027-01-10", leg: "r2" },
+    { d: "2027-01-11", at: "aha" },
+    { d: "2027-01-12", at: "aha" },
+    { d: "2027-01-13", leg: "r3" },
+    { d: "2027-01-14", at: "hir" },
+    { d: "2027-01-15", at: "hir" },
+    { d: "2027-01-16", at: "hir" },
+    { d: "2027-01-17", leg: "r4" },
+    { d: "2027-01-18", at: "cmb", note: "Depart CMB 12:45 AM" }
+  ];
+
+  // ---------- Storage adapter ----------
+  // Suggestion shape used by the map:
+  // { id, name, category, date: "YYYY-MM-DD"|null, time: ""|"2:30 PM", by, ll: [lat, lng], going: [names], votes: [names] }
+  // Uses Supabase automatically when SUPABASE_URL and SUPABASE_ANON_KEY are filled in; otherwise localStorage.
+  var Store = {
+    KEY: "sri-lanka-map-suggestions",
+    NAME_KEY: "sri-lanka-map-name",
+    VOTED_KEY: "sri-lanka-map-myvotes",
+    remote: function () { return !!(SUPABASE_URL && SUPABASE_ANON_KEY); },
+    headers: function (extra) {
+      var h = { apikey: SUPABASE_ANON_KEY, "Content-Type": "application/json" };
+      if (SUPABASE_ANON_KEY.indexOf("eyJ") === 0) h.Authorization = "Bearer " + SUPABASE_ANON_KEY; // legacy anon JWT
+      for (var k in (extra || {})) h[k] = extra[k];
+      return h;
+    },
+    url: function (q) { return SUPABASE_URL + "/rest/v1/suggestions" + (q || ""); },
+    fromRow: function (r) {
+      return { id: r.id, name: r.title, category: r.category || "other", date: r.date || null, time: r.time || "",
+               by: r.added_by || "someone", ll: [r.lat, r.lng],
+               going: Array.isArray(r.going) ? r.going : [], votes: typeof r.votes === "number" ? r.votes : 0 };
+    },
+    toRow: function (s) {
+      return { id: s.id, title: s.name, category: s.category || "other", date: s.date || null, time: s.time || null,
+               added_by: s.by || "someone", lat: s.ll[0], lng: s.ll[1], going: s.going || [], votes: voteCount(s) };
+    },
+    loadLocal: function () {
+      try { return JSON.parse(localStorage.getItem(this.KEY)) || []; } catch (e) { return []; }
+    },
+    saveLocal: function (list) {
+      try { localStorage.setItem(this.KEY, JSON.stringify(list)); } catch (e) {}
+    },
+    // cb(list, online). Remote failures fall back to the last local copy.
+    load: function (cb) {
+      var self = this;
+      if (!self.remote()) { cb(self.loadLocal(), true); return; }
+      fetch(self.url("?select=*&order=created_at.asc"), { headers: self.headers(), cache: "no-store" })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (rows) { var list = rows.map(self.fromRow); self.saveLocal(list); cb(list, true); })
+        .catch(function () { cb(self.loadLocal(), false); });
+    },
+    insert: function (s) {
+      var self = this;
+      if (!self.remote()) return Promise.resolve();
+      return fetch(self.url(), { method: "POST", headers: self.headers({ Prefer: "return=minimal" }), body: JSON.stringify(self.toRow(s)) })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); });
+    },
+    update: function (s) {
+      var self = this;
+      if (!self.remote()) return Promise.resolve();
+      return fetch(self.url("?id=eq." + encodeURIComponent(s.id)), {
+        method: "PATCH", headers: self.headers({ Prefer: "return=minimal" }),
+        body: JSON.stringify({ going: s.going || [], votes: voteCount(s) })
+      }).then(function (r) { if (!r.ok) throw new Error(r.status); });
+    },
+    getName: function () { try { return localStorage.getItem(this.NAME_KEY) || ""; } catch (e) { return ""; } },
+    setName: function (n) { try { localStorage.setItem(this.NAME_KEY, n); } catch (e) {} },
+    myVotes: function () { try { return JSON.parse(localStorage.getItem(this.VOTED_KEY)) || []; } catch (e) { return []; } },
+    setMyVotes: function (v) { try { localStorage.setItem(this.VOTED_KEY, JSON.stringify(v)); } catch (e) {} }
+  };
+
+  // votes: a number when synced (Supabase), or a list of names in local-only mode.
+  function voteCount(s) { return Array.isArray(s.votes) ? s.votes.length : (s.votes || 0); }
+  function iVoted(s) {
+    if (Array.isArray(s.votes)) { var me = Store.getName(); return !!me && s.votes.indexOf(me) >= 0; }
+    return Store.myVotes().indexOf(s.id) >= 0;
+  }
+  function toggleVote(s) {
+    if (Array.isArray(s.votes)) { var n = myName("Your name?"); if (!n) return false; toggle(s.votes, n); return true; }
+    var v = Store.myVotes(), i = v.indexOf(s.id);
+    if (i >= 0) { v.splice(i, 1); s.votes = Math.max(0, (s.votes || 0) - 1); }
+    else { v.push(s.id); s.votes = (s.votes || 0) + 1; }
+    Store.setMyVotes(v);
+    return true;
+  }
+
+  var toastTimer = null;
+  function toast(msg) {
+    var t = document.getElementById("toast");
+    t.textContent = msg; t.classList.add("on");
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove("on"); }, 3500);
+  }
+  function syncFailed() { toast("Couldn't sync — check your connection"); }
+
+  // ---------- Helpers ----------
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function stop(k) { return STOPS.filter(function (s) { return s.k === k; })[0]; }
+  function route(id) { return ROUTES.filter(function (r) { return r.id === id; })[0]; }
+  function fmtDate(iso, withDay) {
+    var dt = new Date(iso + "T00:00:00");
+    return dt.toLocaleDateString("en-NZ", withDay ? { weekday: "short", day: "numeric", month: "short" } : { day: "numeric", month: "short" });
+  }
+  function shortPlace(s) { return s.air ? "CMB" : s.name; }
+  function whenText(sg) { return [sg.date ? fmtDate(sg.date) : "", sg.time || ""].filter(Boolean).join(" · "); }
+  function uid() { return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  // Minutes since midnight for sorting; rough times like "Sunset" go after clock times.
+  function timeRank(t) {
+    if (!t) return 24 * 60 + 2;
+    var m = String(t).trim().toLowerCase().match(/^(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?$/);
+    if (m) {
+      var h = +m[1], mi = +(m[2] || 0);
+      if (m[3] === "pm" && h < 12) h += 12;
+      if (m[3] === "am" && h === 12) h = 0;
+      if (h < 24 && mi < 60) return h * 60 + mi;
+    }
+    var words = { morning: 9 * 60, breakfast: 8 * 60, lunch: 12 * 60 + 30, afternoon: 14 * 60, sunset: 18 * 60 + 15, evening: 19 * 60, dinner: 19 * 60 + 30, night: 21 * 60 };
+    for (var w in words) if (String(t).toLowerCase().indexOf(w) >= 0) return words[w];
+    return 24 * 60 + 1;
+  }
+  function sortedSuggestions(filter) {
+    return suggestions.filter(function (s) { return !filter || filter === "all" || (s.category || "other") === filter; })
+      .slice().sort(function (a, b) {
+        if (!a.date && b.date) return 1;
+        if (a.date && !b.date) return -1;
+        if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+        return timeRank(a.time) - timeRank(b.time);
+      });
+  }
+
+  // ---------- Map ----------
+  var map = L.map("map", { zoomControl: true });
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  }).addTo(map);
+
+  var routeLines = {};
+  ROUTES.forEach(function (r) {
+    routeLines[r.id] = L.polyline([stop(r.from).ll, stop(r.to).ll], {
+      color: "#1f6feb", weight: 4, opacity: 0.85, dashArray: "7 8"
+    }).addTo(map);
+  });
+
+  var markers = {};
+  STOPS.forEach(function (s) {
+    markers[s.k] = L.marker(s.ll, { title: s.name }).addTo(map)
+      .bindPopup("<b>" + s.n + ". " + esc(s.name) + "</b><br>" + esc(s.stay) + '<br><span class="sub">' + esc(s.dates) + "</span>");
+  });
+  function drawStops(activeKeys) {
+    STOPS.forEach(function (s) {
+      var active = activeKeys.indexOf(s.k) >= 0;
+      markers[s.k].setIcon(L.divIcon({
+        className: "", html: '<div class="pin' + (s.air ? " air" : "") + (active ? " active" : "") + '">' + s.n + "</div>",
+        iconSize: [32, 32], iconAnchor: [16, 16], popupAnchor: [0, -16]
+      }));
+      markers[s.k].setZIndexOffset(active ? 500 : 0);
+    });
+  }
+
+  var here = L.marker(STOPS[0].ll, { interactive: false, zIndexOffset: -100 }).addTo(map);
+  var ringIcon = L.divIcon({ className: "", html: '<div class="ring"></div>', iconSize: [46, 46], iconAnchor: [23, 23] });
+  var dotIcon = L.divIcon({ className: "", html: '<div class="here"><i></i></div>', iconSize: [22, 22], iconAnchor: [11, 11] });
+
+  var allBounds = L.latLngBounds(STOPS.map(function (s) { return s.ll; }));
+  function showAll() {
+    map.closePopup();
+    var b = document.getElementById("tl").getBoundingClientRect();
+    map.fitBounds(allBounds, { paddingTopLeft: [60, 60], paddingBottomRight: [60, Math.round(innerHeight - b.top) + 20] });
+  }
+
+  // ---------- Timeline ----------
+  var slider = document.getElementById("slider");
+  slider.max = DAYS.length - 1;
+  document.getElementById("ticks").innerHTML = DAYS.map(function (d) {
+    return '<span class="' + (d.leg ? "travel" : "") + '">' + Number(d.d.slice(8)) + "</span>";
+  }).join("");
+
+  var currentDay = 0;
+  function setDay(i) {
+    i = Math.max(0, Math.min(DAYS.length - 1, i));
+    currentDay = i;
+    slider.value = i;
+    var day = DAYS[i], activeKeys = [], leg = null, where, range = "";
+
+    if (day.leg) {
+      leg = route(day.leg);
+      var a = stop(leg.from), b = stop(leg.to);
+      activeKeys = [a.k, b.k];
+      here.setIcon(dotIcon).setZIndexOffset(1000);
+      here.setLatLng([(a.ll[0] + b.ll[0]) / 2, (a.ll[1] + b.ll[1]) / 2]);
+      where = day.note || ("Travelling " + shortPlace(a) + " → " + shortPlace(b));
+    } else {
+      var s = stop(day.at);
+      activeKeys = [s.k];
+      here.setIcon(ringIcon).setZIndexOffset(-100);
+      here.setLatLng(s.ll);
+      where = day.note ? day.note : "At " + s.name + " · " + s.stay;
+      range = s.dates;
+    }
+
+    document.getElementById("date").textContent = fmtDate(day.d, true);
+    document.getElementById("where").innerHTML = '<span class="dot"></span>' + esc(where);
+    document.getElementById("range").textContent = range;
+    slider.setAttribute("aria-valuetext", fmtDate(day.d, true) + ", " + where);
+
+    drawStops(activeKeys);
+    ROUTES.forEach(function (r) {
+      var on = leg && r.id === leg.id;
+      routeLines[r.id].setStyle(on
+        ? { color: "#e8590c", weight: 5, opacity: 0.95, dashArray: null }
+        : { color: "#1f6feb", weight: 4, opacity: 0.85, dashArray: "7 8" });
+      if (on) routeLines[r.id].bringToFront();
+    });
+    drawSuggestions();
+  }
+  slider.addEventListener("input", function () { setDay(Number(slider.value)); });
+  document.getElementById("prev").addEventListener("click", function () { setDay(currentDay - 1); });
+  document.getElementById("next").addEventListener("click", function () { setDay(currentDay + 1); });
+
+  document.getElementById("bar").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    closeSpots();
+    var k = b.dataset.k;
+    if (k === "all") { showAll(); return; }
+    var s = stop(k);
+    map.flyTo(s.ll, 13, { duration: 0.8 });
+    map.once("moveend", function () { markers[k].openPopup(); });
+  });
+
+  // ---------- Suggestions ----------
+  var suggestions = [];
+  var suggLayer = L.layerGroup().addTo(map);
+  var suggMarkers = {};
+  var placing = false, draftMarker = null;
+  var suggestBtn = document.getElementById("suggest");
+
+  function myName(promptText) {
+    var n = Store.getName();
+    if (!n) { n = (prompt(promptText || "Your name?") || "").trim(); if (n) Store.setName(n); }
+    return n;
+  }
+  function toggle(arr, name) {
+    var i = arr.indexOf(name);
+    if (i >= 0) arr.splice(i, 1); else arr.push(name);
+  }
+  function changed(added) {
+    Store.saveLocal(suggestions); drawSuggestions(); renderList();
+    if (added) Store.insert(added).catch(syncFailed);
+  }
+
+  function popupHtml(sg) {
+    var me = Store.getName();
+    var c = cat(sg.category);
+    var going = sg.going || [];
+    var when = whenText(sg);
+    return '<span class="badge" style="--c:' + c.color + '">' + esc(c.label) + "</span><br>" +
+      "<b>" + esc(sg.name) + "</b>" +
+      '<br><span class="sub">' + (when ? esc(when) + " · " : "") + "suggested by " + esc(sg.by || "someone") + "</span>" +
+      '<div class="acts">' +
+        '<button class="btn' + (going.indexOf(me) >= 0 && me ? " on" : "") + '" data-act="going">✓ I\'m going · ' + going.length + "</button>" +
+        '<button class="btn' + (iVoted(sg) ? " on" : "") + '" data-act="vote">👍 ' + voteCount(sg) + "</button>" +
+      "</div>" +
+      (going.length ? '<div class="names">Going: ' + going.map(esc).join(", ") + "</div>" : "");
+  }
+
+  function drawSuggestions() {
+    suggLayer.clearLayers();
+    suggMarkers = {};
+    var dayIso = DAYS[currentDay].d;
+    suggestions.forEach(function (sg) {
+      var dim = sg.date && sg.date !== dayIso;
+      var m = L.marker(sg.ll, {
+        title: sg.name,
+        icon: L.divIcon({ className: "", html: '<div class="sugg' + (dim ? " dim" : "") + '" style="--c:' + cat(sg.category).color + '"><span></span></div>', iconSize: [28, 28], iconAnchor: [14, 26], popupAnchor: [0, -24] })
+      }).addTo(suggLayer);
+      m.bindPopup(function () { return popupHtml(sg); });
+      m.on("popupopen", function (e) {
+        var el = e.popup.getElement();
+        el.onclick = function (ev) {
+          var b = ev.target.closest("button[data-act]"); if (!b) return;
+          sg.going = sg.going || [];
+          if (b.dataset.act === "going") { var n = myName("Your name?"); if (!n) return; toggle(sg.going, n); }
+          else if (!toggleVote(sg)) return;
+          Store.saveLocal(suggestions);
+          Store.update(sg).catch(syncFailed);
+          e.popup.setContent(popupHtml(sg));
+          renderList();
+        };
+      });
+      suggMarkers[sg.id] = m;
+    });
+  }
+
+  function setPlacing(on) {
+    placing = on;
+    suggestBtn.classList.toggle("on", on);
+    suggestBtn.setAttribute("aria-pressed", on);
+    suggestBtn.textContent = on ? "✕ Cancel" : "+ Suggest";
+    document.getElementById("hint").classList.toggle("on", on);
+    document.body.classList.toggle("placing", on);
+    if (on) closeSpots();
+    if (!on && draftMarker) { map.removeLayer(draftMarker); draftMarker = null; }
+    if (!on) closeForm();
+  }
+  var addWrap = document.getElementById("addWrap"), addCard = document.getElementById("addCard");
+  function closeForm() { addWrap.classList.remove("open"); addCard.innerHTML = ""; }
+  addWrap.addEventListener("click", function (e) { if (e.target === addWrap) setPlacing(false); });
+  suggestBtn.addEventListener("click", function () { setPlacing(!placing); });
+
+  map.on("click", function (e) {
+    if (!placing) { closeSpots(); return; }
+    if (draftMarker) map.removeLayer(draftMarker);
+    draftMarker = L.marker(e.latlng, {
+      icon: L.divIcon({ className: "", html: '<div class="sugg" style="--c:' + cat("other").color + '"><span></span></div>', iconSize: [28, 28], iconAnchor: [14, 26], popupAnchor: [0, -24] })
+    }).addTo(map);
+    var ll = [e.latlng.lat, e.latlng.lng];
+    var chosen = "other";
+    var form = document.createElement("div");
+    form.className = "form";
+    form.innerHTML =
+      "<b>Suggest a place or event</b>" +
+      '<input name="name" type="text" placeholder="Place or event" maxlength="80">' +
+      '<div class="cats">' + CATEGORIES.map(function (c) {
+        return '<button type="button" data-cat="' + c.id + '" style="--c:' + c.color + '"' + (c.id === chosen ? ' class="on"' : "") + '><i class="dot" style="--c:' + c.color + '"></i>' + esc(c.label) + "</button>";
+      }).join("") + "</div>" +
+      '<div class="two"><input name="date" type="date" min="2027-01-05" max="2027-01-18" aria-label="Date (optional)">' +
+      '<input name="time" type="text" placeholder="2:30 PM or Sunset" maxlength="20" aria-label="Time (optional)"></div>' +
+      '<input name="by" type="text" placeholder="Your name" maxlength="40" value="' + esc(Store.getName()) + '">' +
+      '<div class="btns"><button class="btn" data-f="cancel">Cancel</button><button class="btn primary" data-f="save">Add</button></div>';
+    addCard.innerHTML = ""; addCard.appendChild(form); addWrap.classList.add("open");
+    document.getElementById("hint").classList.remove("on");
+    form.addEventListener("click", function (ev) {
+      var c = ev.target.closest("button[data-cat]");
+      if (c) {
+        chosen = c.dataset.cat;
+        form.querySelectorAll("button[data-cat]").forEach(function (x) { x.classList.toggle("on", x === c); });
+        draftMarker.setIcon(L.divIcon({ className: "", html: '<div class="sugg" style="--c:' + cat(chosen).color + '"><span></span></div>', iconSize: [28, 28], iconAnchor: [14, 26], popupAnchor: [0, -24] }));
+        return;
+      }
+      var b = ev.target.closest("button[data-f]"); if (!b) return;
+      if (b.dataset.f === "cancel") { setPlacing(false); return; }
+      var name = form.querySelector('[name="name"]').value.trim();
+      var by = form.querySelector('[name="by"]').value.trim();
+      var date = form.querySelector('[name="date"]').value;
+      var time = form.querySelector('[name="time"]').value.trim();
+      if (!name) { form.querySelector('[name="name"]').focus(); return; }
+      if (date && (date < "2027-01-05" || date > "2027-01-18")) date = "";
+      if (by) Store.setName(by);
+      suggestions.push({ id: uid(), name: name, category: chosen, date: date || null, time: time, by: by || "someone", ll: ll, going: [], votes: [] });
+      map.removeLayer(draftMarker);
+      draftMarker = null;
+      setPlacing(false);
+      closeForm();
+      changed(suggestions[suggestions.length - 1]);
+    });
+  });
+
+  // ---------- Suggestions list (dropdown on desktop, bottom sheet on mobile) ----------
+  var spotsEl = document.getElementById("spots");
+  var spotsBtn = document.getElementById("spotsBtn");
+  var filter = "all";
+
+  document.getElementById("chips").innerHTML =
+    '<button data-f="all" class="on">All</button>' + CATEGORIES.map(function (c) {
+      return '<button data-f="' + c.id + '"><i class="dot" style="--c:' + c.color + '"></i>' + esc(c.label) + "</button>";
+    }).join("");
+  document.getElementById("chips").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    filter = b.dataset.f;
+    document.querySelectorAll("#chips button").forEach(function (x) { x.classList.toggle("on", x === b); });
+    renderList();
+  });
+
+  function renderList() {
+    spotsBtn.textContent = "Spots (" + suggestions.length + ") " + (spotsEl.classList.contains("open") ? "▴" : "▾");
+    document.getElementById("spotsTitle").textContent = "Suggestions" + (suggestions.length ? " (" + suggestions.length + ")" : "");
+    var list = sortedSuggestions(filter);
+    var el = document.getElementById("list");
+    if (!suggestions.length) { el.innerHTML = '<div class="empty">No suggestions yet — tap + Suggest to drop a pin</div>'; return; }
+    if (!list.length) { el.innerHTML = '<div class="empty">Nothing in this category yet</div>'; return; }
+    el.innerHTML = list.map(function (sg) {
+      var c = cat(sg.category), when = whenText(sg);
+      return '<button class="item" data-id="' + esc(sg.id) + '">' +
+        '<i class="dot" style="--c:' + c.color + '"></i>' +
+        '<span class="txt"><span class="t">' + esc(sg.name) + "</span>" +
+        '<span class="m">' + esc(c.label) + (when ? " · " + esc(when) : "") + " · " + esc(sg.by || "someone") + "</span></span>" +
+        '<span class="cnt">✓ ' + (sg.going || []).length + " &nbsp;👍 " + voteCount(sg) + "</span></button>";
+    }).join("");
+  }
+
+  function openSpots() { spotsEl.classList.add("open"); spotsBtn.classList.add("on"); spotsBtn.setAttribute("aria-expanded", "true"); renderList(); }
+  function closeSpots() { spotsEl.classList.remove("open"); spotsBtn.classList.remove("on"); spotsBtn.setAttribute("aria-expanded", "false"); renderList(); }
+  spotsBtn.addEventListener("click", function () { spotsEl.classList.contains("open") ? closeSpots() : openSpots(); });
+  document.getElementById("spotsClose").addEventListener("click", closeSpots);
+
+  document.getElementById("list").addEventListener("click", function (e) {
+    var b = e.target.closest(".item"); if (!b) return;
+    var sg = suggestions.filter(function (s) { return s.id === b.dataset.id; })[0]; if (!sg) return;
+    closeSpots();
+    if (sg.date) {
+      var i = DAYS.map(function (d) { return d.d; }).indexOf(sg.date);
+      if (i >= 0) setDay(i);
+    }
+    map.flyTo(sg.ll, Math.max(map.getZoom(), 12), { duration: 0.8 });
+    map.once("moveend", function () { if (suggMarkers[sg.id]) suggMarkers[sg.id].openPopup(); });
+  });
+
+  showAll();
+  setDay(0);
+  var warnedOffline = false;
+  function refresh(initial) {
+    Store.load(function (list, online) {
+      suggestions = list || []; drawSuggestions(); renderList();
+      if (!online && (initial || !warnedOffline)) { toast("Offline — showing saved suggestions"); warnedOffline = true; }
+      if (online) warnedOffline = false;
+    });
+  }
+  refresh(true);
+  // Pick up other people's suggestions, RSVPs and votes every 15 seconds.
+  setInterval(function () { if (!document.hidden && !placing) refresh(false); }, 15000);
+  window.addEventListener("resize", showAll);
+</script>
+</body>
+</html>
