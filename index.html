@@ -3,7 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#0d9488">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Sri Lanka">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <title>Sri Lanka Jan 2027 – Map</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
       integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
@@ -15,42 +22,62 @@
   #map { width: 100vw; height: 100vh; }
   button { font-family: inherit; -webkit-tap-highlight-color: transparent; }
 
-  /* Stop pins */
+  /* Stop dots: 13px colour-coded dot inside a 34px transparent tap area */
+  .mk { width: 34px; height: 34px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
   .pin {
-    width: 28px; height: 28px; border-radius: 50%;
-    background: var(--blue); color: #fff; border: 2px solid #fff;
-    box-shadow: 0 1px 4px rgba(0,0,0,.4);
-    font: 700 14px/28px var(--font); text-align: center;
-    transition: transform .15s;
+    position: relative; box-sizing: border-box;
+    width: 13px; height: 13px; border-radius: 50%;
+    background: var(--c, var(--blue)); border: 2px solid #fff;
+    box-shadow: 0 1px 3px rgba(0,0,0,.35);
+    transition: transform .2s ease, box-shadow .2s ease;
   }
-  .pin.air { background: #444; }
-  .pin.active { transform: scale(1.2); box-shadow: 0 0 0 4px rgba(31,111,235,.3), 0 1px 4px rgba(0,0,0,.4); }
+  .pin b {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: #fff; font: 700 9px/1 var(--font); opacity: 0; transition: opacity .15s;
+  }
+  .pin.active { box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 45%, transparent), 0 1px 3px rgba(0,0,0,.35); }
+  .mk.sel { z-index: 1000 !important; }
+  .mk.sel .pin, .pin.sel {
+    transform: scale(1.75);
+    box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--c, var(--blue)), 0 2px 6px rgba(0,0,0,.35);
+  }
+  .mk.sel .pin b, .pin.sel b { opacity: 1; }
 
   /* "You are here" */
-  .here { position: relative; width: 22px; height: 22px; }
+  .here { position: relative; width: 12px; height: 12px; }
   .ring {
-    width: 46px; height: 46px; border-radius: 50%; box-sizing: border-box;
-    border: 4px solid var(--here); box-shadow: 0 0 0 3px rgba(232,89,12,.25), inset 0 0 0 2px rgba(232,89,12,.25);
+    width: 24px; height: 24px; border-radius: 50%; box-sizing: border-box;
+    border: 2.5px solid var(--here); box-shadow: 0 0 0 1.5px rgba(255,255,255,.85);
     animation: ringpulse 1.8s ease-in-out infinite;
   }
   @keyframes ringpulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08); } }
   .here i {
-    position: absolute; inset: 0; border-radius: 50%;
-    background: var(--here); border: 3px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.45);
+    position: absolute; inset: 0; border-radius: 50%; box-sizing: border-box;
+    background: var(--here); border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.4);
   }
   .here::before {
-    content: ""; position: absolute; inset: -9px; border-radius: 50%;
-    background: rgba(232,89,12,.35); animation: pulse 1.8s ease-out infinite;
+    content: ""; position: absolute; inset: -6px; border-radius: 50%;
+    background: rgba(232,89,12,.3); animation: pulse 1.8s ease-out infinite;
   }
   @keyframes pulse { 0% { transform: scale(.5); opacity: 1; } 100% { transform: scale(1.4); opacity: 0; } }
 
-  /* Suggested pins (colour set per category) */
+  /* Suggested dots (colour set per category) */
   .sugg {
-    width: 24px; height: 24px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
-    background: var(--c, #475569); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4);
+    box-sizing: border-box;
+    width: 13px; height: 13px; border-radius: 50%;
+    background: var(--c, #475569); border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35);
+    transition: transform .2s ease, box-shadow .2s ease;
   }
-  .sugg span { display: block; width: 8px; height: 8px; margin: 8px; border-radius: 50%; background: #fff; }
-  .sugg.dim { opacity: .4; }
+  .sugg.dim { opacity: .45; }
+  .mk.sel .sugg {
+    transform: scale(1.75); opacity: 1;
+    box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--c, #475569), 0 2px 6px rgba(0,0,0,.35);
+  }
+  .mk.draft .sugg { transform: scale(1.6); box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--c), 0 2px 6px rgba(0,0,0,.35); }
+
+  /* Coloured dot next to stop names in the top bar */
+  #bar i.cdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--c); margin-right: 4px; vertical-align: 0; }
+
   .leaflet-popup-content { margin: 10px 14px; font: 14px/1.4 var(--font); }
   .leaflet-popup-content b { font-size: 15px; }
   .leaflet-popup-content .sub { color: #555; }
@@ -217,10 +244,10 @@
 
 <nav id="bar" aria-label="Jump to stop">
   <button data-k="all">All</button>
-  <button data-k="cmb">Colombo</button>
-  <button data-k="hik">Hikkaduwa</button>
-  <button data-k="aha">Ahangama</button>
-  <button data-k="hir">Hiriketiya</button>
+  <button data-k="cmb"><i class="cdot" style="--c:#334155"></i>Colombo</button>
+  <button data-k="hik"><i class="cdot" style="--c:#2563eb"></i>Hikkaduwa</button>
+  <button data-k="aha"><i class="cdot" style="--c:#059669"></i>Ahangama</button>
+  <button data-k="hir"><i class="cdot" style="--c:#6d28d9"></i>Hiriketiya</button>
 </nav>
 
 <div id="tools">
@@ -277,10 +304,10 @@
   // ---------- Data: add or edit stops here ----------
   // Coordinates taken from the existing Sri Lanka 2027 site (app.js BASES / CMB).
   var STOPS = [
-    { k: "cmb", n: 1, name: "Colombo Airport (CMB)", stay: "Bandaranaike International Airport", dates: "Arrive 5 Jan · Depart 18 Jan", ll: [7.1808, 79.8841], air: true },
-    { k: "hik", n: 2, name: "Hikkaduwa", stay: "IBSON Villa, Seenigama", dates: "6–10 Jan", ll: [6.1630, 80.0905] },
-    { k: "aha", n: 3, name: "Ahangama", stay: "Kabalana Palm Paradise", dates: "10–13 Jan", ll: [5.9730, 80.3560] },
-    { k: "hir", n: 4, name: "Hiriketiya", stay: "Emma's Sea View", dates: "13–17 Jan", ll: [5.9636, 80.7072] }
+    { k: "cmb", c: "#334155", n: 1, name: "Colombo Airport (CMB)", stay: "Bandaranaike International Airport", dates: "Arrive 5 Jan · Depart 18 Jan", ll: [7.1808, 79.8841], air: true },
+    { k: "hik", c: "#2563eb", n: 2, name: "Hikkaduwa", stay: "IBSON Villa, Seenigama", dates: "6–10 Jan", ll: [6.1630, 80.0905] },
+    { k: "aha", c: "#059669", n: 3, name: "Ahangama", stay: "Kabalana Palm Paradise", dates: "10–13 Jan", ll: [5.9730, 80.3560] },
+    { k: "hir", c: "#6d28d9", n: 4, name: "Hiriketiya", stay: "Emma's Sea View", dates: "13–17 Jan", ll: [5.9636, 80.7072] }
   ];
   var PINS = STOPS; // alias
 
@@ -451,17 +478,27 @@
   function drawStops(activeKeys) {
     STOPS.forEach(function (s) {
       var active = activeKeys.indexOf(s.k) >= 0;
+      var sel = markers[s.k].isPopupOpen();
       markers[s.k].setIcon(L.divIcon({
-        className: "", html: '<div class="pin' + (s.air ? " air" : "") + (active ? " active" : "") + '">' + s.n + "</div>",
-        iconSize: [32, 32], iconAnchor: [16, 16], popupAnchor: [0, -16]
+        className: "mk" + (sel ? " sel" : ""),
+        html: '<div class="pin' + (active ? " active" : "") + '" style="--c:' + s.c + '"><b>' + s.n + "</b></div>",
+        iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -12]
       }));
       markers[s.k].setZIndexOffset(active ? 500 : 0);
     });
   }
 
   var here = L.marker(STOPS[0].ll, { interactive: false, zIndexOffset: -100 }).addTo(map);
-  var ringIcon = L.divIcon({ className: "", html: '<div class="ring"></div>', iconSize: [46, 46], iconAnchor: [23, 23] });
-  var dotIcon = L.divIcon({ className: "", html: '<div class="here"><i></i></div>', iconSize: [22, 22], iconAnchor: [11, 11] });
+  var ringIcon = L.divIcon({ className: "", html: '<div class="ring"></div>', iconSize: [24, 24], iconAnchor: [12, 12] });
+  var dotIcon = L.divIcon({ className: "", html: '<div class="here"><i></i></div>', iconSize: [12, 12], iconAnchor: [6, 6] });
+
+  // Expand a dot while its popup is open, shrink it again when the popup closes.
+  function expandOnPopup(m) {
+    m.on("popupopen", function () { var el = m.getElement(); if (el) el.classList.add("sel"); });
+    m.on("popupclose", function () { var el = m.getElement(); if (el) el.classList.remove("sel"); });
+    return m;
+  }
+  STOPS.forEach(function (s) { expandOnPopup(markers[s.k]); });
 
   var allBounds = L.latLngBounds(STOPS.map(function (s) { return s.ll; }));
   function showAll() {
@@ -573,9 +610,10 @@
       var dim = sg.date && sg.date !== dayIso;
       var m = L.marker(sg.ll, {
         title: sg.name,
-        icon: L.divIcon({ className: "", html: '<div class="sugg' + (dim ? " dim" : "") + '" style="--c:' + cat(sg.category).color + '"><span></span></div>', iconSize: [28, 28], iconAnchor: [14, 26], popupAnchor: [0, -24] })
+        icon: L.divIcon({ className: "mk", html: '<div class="sugg' + (dim ? " dim" : "") + '" style="--c:' + cat(sg.category).color + '"></div>', iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -12] })
       }).addTo(suggLayer);
       m.bindPopup(function () { return popupHtml(sg); });
+      expandOnPopup(m);
       m.on("popupopen", function (e) {
         var el = e.popup.getElement();
         el.onclick = function (ev) {
@@ -613,7 +651,7 @@
     if (!placing) { closeSpots(); return; }
     if (draftMarker) map.removeLayer(draftMarker);
     draftMarker = L.marker(e.latlng, {
-      icon: L.divIcon({ className: "", html: '<div class="sugg" style="--c:' + cat("other").color + '"><span></span></div>', iconSize: [28, 28], iconAnchor: [14, 26], popupAnchor: [0, -24] })
+      icon: L.divIcon({ className: "mk draft", html: '<div class="sugg" style="--c:' + cat("other").color + '"></div>', iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -12] })
     }).addTo(map);
     var ll = [e.latlng.lat, e.latlng.lng];
     var chosen = "other";
@@ -636,7 +674,7 @@
       if (c) {
         chosen = c.dataset.cat;
         form.querySelectorAll("button[data-cat]").forEach(function (x) { x.classList.toggle("on", x === c); });
-        draftMarker.setIcon(L.divIcon({ className: "", html: '<div class="sugg" style="--c:' + cat(chosen).color + '"><span></span></div>', iconSize: [28, 28], iconAnchor: [14, 26], popupAnchor: [0, -24] }));
+        draftMarker.setIcon(L.divIcon({ className: "mk draft", html: '<div class="sugg" style="--c:' + cat(chosen).color + '"></div>', iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -12] }));
         return;
       }
       var b = ev.target.closest("button[data-f]"); if (!b) return;
@@ -721,6 +759,11 @@
   // Pick up other people's suggestions, RSVPs and votes every 15 seconds.
   setInterval(function () { if (!document.hidden && !placing) refresh(false); }, 15000);
   window.addEventListener("resize", showAll);
+
+  // Offline app shell (PWA). Only caches same-origin files; Supabase and map tiles are untouched.
+  if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
+    window.addEventListener("load", function () { navigator.serviceWorker.register("./sw.js").catch(function () {}); });
+  }
 </script>
 </body>
 </html>

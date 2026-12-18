@@ -1,0 +1,15 @@
+{
+  "name": "Sri Lanka 2027",
+  "short_name": "Sri Lanka",
+  "description": "Bare-bones Sri Lanka trip map, January 2027",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#aad3df",
+  "theme_color": "#0d9488",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
