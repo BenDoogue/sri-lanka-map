@@ -208,6 +208,45 @@
   .acts { display: flex; gap: 6px; margin-top: 8px; }
   .names { font-size: 12px; color: #555; margin-top: 4px; }
 
+  /* Place search */
+  #searchBtn { color: #0f766e; }
+  #searchBtn.on { background: #0f766e; color: #fff; }
+  #searchBox {
+    position: absolute; z-index: 660; top: 204px; left: 10px; width: min(360px, calc(100vw - 20px));
+    display: none; flex-direction: column; gap: 6px;
+  }
+  #searchBox.open { display: flex; }
+  #searchBox .srow {
+    display: flex; align-items: center; gap: 4px; background: #fff; border-radius: 999px;
+    box-shadow: 0 2px 10px rgba(0,0,0,.25); padding: 3px 4px 3px 14px;
+  }
+  #searchInput { flex: 1; min-width: 0; border: 0; outline: none; font: 16px var(--font); height: 38px; background: transparent; }
+  #searchBox .srow button { border: 0; background: transparent; cursor: pointer; height: 36px; min-width: 36px; border-radius: 999px; font-size: 15px; color: #555; }
+  #searchGo { background: #0f766e !important; color: #fff !important; font-weight: 600; font-size: 13px !important; padding: 0 12px; }
+  #searchResults {
+    display: none; background: #fff; border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.22);
+    max-height: min(46vh, 360px); overflow-y: auto; -webkit-overflow-scrolling: touch;
+  }
+  #searchResults.show { display: block; }
+  #searchResults button.res {
+    display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid #eef0f3; background: #fff;
+    padding: 9px 14px; min-height: 46px; cursor: pointer; font: inherit;
+  }
+  #searchResults button.res:last-child { border-bottom: 0; }
+  #searchResults button.res:active { background: #f1f5f9; }
+  #searchResults .rn { display: block; font-size: 14px; font-weight: 600; color: #1f2937; }
+  #searchResults .rs { display: block; font-size: 12px; color: #6b7280; margin-top: 1px; }
+  #searchResults .msg { padding: 12px 14px; font-size: 13px; color: #6b7280; }
+  .spin {
+    display: inline-block; width: 32px; height: 32px; box-sizing: border-box; border-radius: 50% 50% 50% 0;
+    transform: rotate(-45deg); background: #0f766e; border: 2.5px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.4);
+  }
+  .spin::after { content: ""; position: absolute; left: 10px; top: 10px; width: 8px; height: 8px; border-radius: 50%; background: #fff; }
+  .leaflet-popup-content .sbtn {
+    margin-top: 8px; border: 0; border-radius: 999px; padding: 8px 14px; min-height: 36px; cursor: pointer;
+    background: var(--sugg); color: #fff; font: 600 13px var(--font);
+  }
+
   @media (max-width: 600px) {
     #bar { top: 10px; right: 8px; left: 8px; max-width: none; justify-content: space-between; padding: 3px; }
     #bar button { padding: 0 4px; height: 34px; font-size: 12px; }
@@ -215,6 +254,7 @@
     #tools { top: 126px; left: 10px; flex-direction: row; }
     #tools button { height: 40px; min-width: 40px; font-size: 14px; }
     #hint { top: 172px; left: 10px; }
+    #searchBox { top: 176px; }
     .row { flex-wrap: wrap; gap: 2px 8px; }
     #where { white-space: normal; }
     #range { margin-left: 0; font-size: 11px; }
@@ -253,6 +293,15 @@
 <div id="tools">
   <button id="spotsBtn" aria-expanded="false" aria-controls="spots">Spots (0) ▾</button>
   <button id="suggest" aria-pressed="false">+ Suggest</button>
+  <button id="searchBtn" aria-expanded="false" aria-controls="searchBox" aria-label="Search places">🔍 Search</button>
+</div>
+<div id="searchBox" role="search">
+  <div class="srow">
+    <input id="searchInput" type="text" placeholder="Search places in Sri Lanka" autocomplete="off" enterkeyhint="search" aria-label="Search places in Sri Lanka">
+    <button id="searchGo" type="button">Go</button>
+    <button id="searchClose" type="button" aria-label="Close search">✕</button>
+  </div>
+  <div id="searchResults" role="listbox"></div>
 </div>
 <div id="hint">Tap the map to drop a pin</div>
 
@@ -649,17 +698,23 @@
 
   map.on("click", function (e) {
     if (!placing) { closeSpots(); return; }
+    openSuggestForm(e.latlng);
+  });
+
+  // Opens the "Suggest" form at a location; preset = { name, category } from search (optional).
+  function openSuggestForm(latlng, preset) {
+    preset = preset || {};
     if (draftMarker) map.removeLayer(draftMarker);
-    draftMarker = L.marker(e.latlng, {
-      icon: L.divIcon({ className: "mk draft", html: '<div class="sugg" style="--c:' + cat("other").color + '"></div>', iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -12] })
+    var ll = [latlng.lat, latlng.lng];
+    var chosen = preset.category && cat(preset.category).id === preset.category ? preset.category : "other";
+    draftMarker = L.marker(latlng, {
+      icon: L.divIcon({ className: "mk draft", html: '<div class="sugg" style="--c:' + cat(chosen).color + '"></div>', iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -12] })
     }).addTo(map);
-    var ll = [e.latlng.lat, e.latlng.lng];
-    var chosen = "other";
     var form = document.createElement("div");
     form.className = "form";
     form.innerHTML =
       "<b>Suggest a place or event</b>" +
-      '<input name="name" type="text" placeholder="Place or event" maxlength="80">' +
+      '<input name="name" type="text" placeholder="Place or event" maxlength="80" value="' + esc(preset.name || "") + '">' +
       '<div class="cats">' + CATEGORIES.map(function (c) {
         return '<button type="button" data-cat="' + c.id + '" style="--c:' + c.color + '"' + (c.id === chosen ? ' class="on"' : "") + '><i class="dot" style="--c:' + c.color + '"></i>' + esc(c.label) + "</button>";
       }).join("") + "</div>" +
@@ -693,7 +748,7 @@
       closeForm();
       changed(suggestions[suggestions.length - 1]);
     });
-  });
+  }
 
   // ---------- Suggestions list (dropdown on desktop, bottom sheet on mobile) ----------
   var spotsEl = document.getElementById("spots");
@@ -744,6 +799,140 @@
     map.flyTo(sg.ll, Math.max(map.getZoom(), 12), { duration: 0.8 });
     map.once("moveend", function () { if (suggMarkers[sg.id]) suggMarkers[sg.id].openPopup(); });
   });
+
+  // ---------- Place & address search (Photon, falling back to Nominatim) ----------
+  var searchBtn = document.getElementById("searchBtn");
+  var searchBox = document.getElementById("searchBox");
+  var searchInput = document.getElementById("searchInput");
+  var searchResults = document.getElementById("searchResults");
+  var searchTimer = null, searchSeq = 0, searchHits = [], searchPin = null;
+  var LK = { w: 79.5, s: 5.8, e: 81.9, n: 9.9 };
+  function inLK(lat, lng) { return lat >= LK.s && lat <= LK.n && lng >= LK.w && lng <= LK.e; }
+
+  function openSearch() {
+    closeSpots();
+    if (placing) setPlacing(false);
+    searchBox.classList.add("open"); searchBtn.classList.add("on"); searchBtn.setAttribute("aria-expanded", "true");
+    setTimeout(function () { searchInput.focus(); }, 50);
+  }
+  function closeSearch() {
+    clearTimeout(searchTimer); searchSeq++;
+    searchBox.classList.remove("open"); searchBtn.classList.remove("on"); searchBtn.setAttribute("aria-expanded", "false");
+    searchResults.classList.remove("show"); searchResults.innerHTML = "";
+    searchInput.blur();
+  }
+  function clearSearchPin() { if (searchPin) { map.removeLayer(searchPin); searchPin = null; } }
+  searchBtn.addEventListener("click", function () { searchBox.classList.contains("open") ? closeSearch() : openSearch(); });
+  document.getElementById("searchClose").addEventListener("click", function () { closeSearch(); searchInput.value = ""; clearSearchPin(); });
+
+  function uniqJoin(parts) {
+    var seen = {}, out = [];
+    parts.forEach(function (p) { if (p && !seen[p]) { seen[p] = 1; out.push(p); } });
+    return out.join(", ");
+  }
+  function photonSearch(q) {
+    return fetch("https://photon.komoot.io/api/?q=" + encodeURIComponent(q) + "&bbox=" + LK.w + "," + LK.s + "," + LK.e + "," + LK.n + "&limit=6&lang=en")
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (j) {
+        return (j.features || []).map(function (f) {
+          var pr = f.properties || {}, c = f.geometry.coordinates;
+          var street = uniqJoin([pr.housenumber, pr.street]);
+          return { name: pr.name || street || pr.city || "Unnamed place", ll: [c[1], c[0]],
+                   sub: uniqJoin([pr.name ? street : "", pr.district, pr.city, pr.county, pr.state]),
+                   key: pr.osm_key || "", value: pr.osm_value || "" };
+        }).filter(function (x) { return inLK(x.ll[0], x.ll[1]); });
+      });
+  }
+  function nominatimSearch(q) {
+    return fetch("https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&countrycodes=lk&limit=6&q=" + encodeURIComponent(q), { headers: { "Accept-Language": "en" } })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (rows) {
+        return rows.map(function (x) {
+          var a = x.address || {}, parts = (x.display_name || "").split(", ");
+          var name = x.name || parts[0];
+          return { name: name, ll: [+x.lat, +x.lon],
+                   sub: uniqJoin([a.road, a.suburb, a.town || a.village || a.city, a.county || a.state_district, a.state]),
+                   key: x.category || x.class || "", value: x.type || "" };
+        }).filter(function (x) { return inLK(x.ll[0], x.ll[1]); });
+      });
+  }
+  function showMsg(t) { searchResults.innerHTML = '<div class="msg">' + esc(t) + "</div>"; searchResults.classList.add("show"); }
+  // Drop repeats of the same place (e.g. a guesthouse and its restaurant mapped separately).
+  function dedupe(hits) {
+    var out = [];
+    hits.forEach(function (x) {
+      var dup = out.filter(function (y) { return y.name === x.name && Math.abs(y.ll[0] - x.ll[0]) < 0.002 && Math.abs(y.ll[1] - x.ll[1]) < 0.002; })[0];
+      if (!dup) { out.push(x); return; }
+      if (guessCategory(dup) === "other" && guessCategory(x) !== "other") { dup.key = x.key; dup.value = x.value; }
+    });
+    return out;
+  }
+  function renderResults(hits) {
+    hits = dedupe(hits);
+    searchHits = hits;
+    if (!hits.length) { showMsg("No places found in Sri Lanka"); return; }
+    searchResults.innerHTML = hits.map(function (x, i) {
+      return '<button type="button" class="res" role="option" data-i="' + i + '"><span class="rn">' + esc(x.name) + "</span>" +
+        (x.sub ? '<span class="rs">' + esc(x.sub) + "</span>" : "") + "</button>";
+    }).join("");
+    searchResults.classList.add("show");
+  }
+  function doSearch() {
+    var q = searchInput.value.trim();
+    clearTimeout(searchTimer);
+    if (q.length < 2) { searchResults.classList.remove("show"); searchResults.innerHTML = ""; return; }
+    var seq = ++searchSeq;
+    showMsg("Searching\u2026");
+    photonSearch(q).catch(function () { return []; })
+      .then(function (hits) { return hits.length ? hits : nominatimSearch(q).catch(function () { return null; }); })
+      .then(function (hits) {
+        if (seq !== searchSeq) return;
+        if (hits === null) { showMsg("Search unavailable \u2014 check your connection"); return; }
+        renderResults(hits);
+      });
+  }
+  searchInput.addEventListener("input", function () { clearTimeout(searchTimer); searchTimer = setTimeout(doSearch, 350); });
+  searchInput.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); doSearch(); } if (e.key === "Escape") closeSearch(); });
+  document.getElementById("searchGo").addEventListener("click", doSearch);
+
+  function guessCategory(hit) {
+    var k = hit.key, v = hit.value, n = (hit.name || "").toLowerCase();
+    if (k === "amenity" && /^(bar|pub|nightclub|biergarten)$/.test(v)) return "nightlife";
+    if ((k === "amenity" && /^(restaurant|cafe|fast_food|food_court|ice_cream)$/.test(v)) || (k === "shop" && /^(bakery|coffee|pastry|deli)$/.test(v)) || /restaurant|caf[e\u00e9]|bakery/.test(n)) return "food";
+    if (/^(hotel|guest_house|hostel|apartment|motel|chalet)$/.test(v)) return "other";
+    if (v === "beach" || v === "surf" || /beach|surf/.test(n)) return "beach";
+    if (/^(place_of_worship|museum|gallery|attraction|viewpoint|artwork|fort|castle|ruins|archaeological_site|monument|memorial|temple)$/.test(v) || k === "historic" || /temple|fort|museum|vihara|stupa|dagoba/.test(n)) return "sightseeing";
+    if (k === "leisure" || k === "sport" || /safari|waterfall|falls|hike|diving|snorkel/.test(n)) return "activity";
+    if (/bar$| pub/.test(n)) return "nightlife";
+    return "other";
+  }
+
+  function showSearchPin(hit) {
+    clearSearchPin();
+    searchPin = L.marker(hit.ll, {
+      title: hit.name, zIndexOffset: 800,
+      icon: L.divIcon({ className: "", html: '<div class="spin"></div>', iconSize: [32, 32], iconAnchor: [16, 31], popupAnchor: [0, -30] })
+    }).addTo(map);
+    searchPin.bindPopup('<b>' + esc(hit.name) + "</b>" + (hit.sub ? '<br><span class="sub">' + esc(hit.sub) + "</span>" : "") +
+      '<br><button type="button" class="sbtn" id="searchSuggest">+ Suggest this spot</button>');
+    searchPin.on("popupopen", function (e) {
+      var b = e.popup.getElement().querySelector("#searchSuggest");
+      if (b) b.onclick = function () {
+        clearSearchPin();
+        setPlacing(true);
+        openSuggestForm(L.latLng(hit.ll[0], hit.ll[1]), { name: hit.name, category: guessCategory(hit) });
+      };
+    });
+    map.flyTo(hit.ll, 15, { duration: 0.9 });
+    map.once("moveend", function () { if (searchPin) searchPin.openPopup(); });
+  }
+  searchResults.addEventListener("click", function (e) {
+    var b = e.target.closest("button.res"); if (!b) return;
+    var hit = searchHits[+b.dataset.i]; if (!hit) return;
+    closeSearch();
+    showSearchPin(hit);
+  });
+  map.on("click", function () { if (!placing) clearSearchPin(); });
 
   showAll();
   setDay(0);
