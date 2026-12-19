@@ -1,6 +1,6 @@
 // Sri Lanka 2027 map – app shell service worker + push alerts
-var CACHE = "sri-lanka-map-v9";
-var SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
+var CACHE = "sri-lanka-map-v10";
+var SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png", "./badge-96.png"];
 var APP_URL = "https://bendoogue.github.io/sri-lanka-map/";
 
 self.addEventListener("install", function (e) {
@@ -49,11 +49,11 @@ self.addEventListener("fetch", function (e) {
 self.addEventListener("push", function (e) {
   var data = {};
   try { data = e.data ? e.data.json() : {}; } catch (err) { data = { body: e.data ? e.data.text() : "" }; }
-  var title = data.title || "New Sri Lanka spot";
+  var title = data.title || "New suggestion";
   e.waitUntil(self.registration.showNotification(title, {
-    body: data.body || "Someone suggested a new spot",
+    body: data.body || "Someone suggested something",
     icon: "./icon-192.png",
-    badge: "./icon-192.png",
+    badge: "./badge-96.png",
     tag: data.tag || undefined,
     data: { url: data.url || APP_URL }
   }));
