@@ -27,14 +27,20 @@
   .pin {
     position: relative; box-sizing: border-box;
     width: 13px; height: 13px; border-radius: 50%;
-    background: var(--c, var(--blue)); border: 2px solid #fff;
+    background: var(--c, #1e3a8a); border: 2px solid #fff;
     box-shadow: 0 1px 3px rgba(0,0,0,.35);
     transition: transform .2s ease, box-shadow .2s ease;
   }
   .pin b {
     position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-    color: #fff; font: 700 9px/1 var(--font); opacity: 0; transition: opacity .15s;
+    color: #fff; font: 700 9px/1 var(--font); opacity: 1;
   }
+  /* Home location we are currently at: white with a dark blue ring and number */
+  .pin.cur {
+    background: #fff; border-color: #1e3a8a; --c: #1e3a8a;
+    box-shadow: 0 0 0 2px #1e3a8a, 0 1px 4px rgba(0,0,0,.45);
+  }
+  .pin.cur b { color: #1e3a8a; }
   .pin.active { box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 45%, transparent), 0 1px 3px rgba(0,0,0,.35); }
   .mk.sel { z-index: 1000 !important; }
   .mk.sel .pin, .pin.sel {
@@ -580,16 +586,47 @@
     markers[s.k] = L.marker(s.ll, { title: title }).addTo(map)
       .bindPopup("<b>" + s.n + ". " + esc(title) + "</b><br>" + esc(sub) + '<br><span class="sub">' + esc(s.dates) + '</span><div class="acts"><a class="btn" href="' + esc(mapsUrl(s.ll, title)) + '" target="_blank" rel="noopener">📍 Open in Maps</a></div>');
   });
-  function drawStops(activeKeys) {
+  // ---------- Pin status colours ----------
+  var HOME_BLUE = "#1e3a8a";
+  var SUGG_COLORS = { past: "#94a3b8", going: "#16a34a", upcoming: "#f97316" };
+
+  // Current date + minutes since midnight in Sri Lanka (Asia/Colombo, UTC+5:30).
+  function sriNow() {
+    var parts = {};
+    new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Colombo", year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).forEach(function (p) { parts[p.type] = p.value; });
+    return { date: parts.year + "-" + parts.month + "-" + parts.day, mins: (+parts.hour % 24) * 60 + (+parts.minute) };
+  }
+  function tripIndexFor(dateIso) {
+    for (var i = 0; i < DAYS.length; i++) if (DAYS[i].d === dateIso) return i;
+    return -1;
+  }
+  // Home location(s) "we are at" on the timeline day being shown:
+  // a stay day -> that stay; a travel day -> the stop being left (5 Jan arrival: CMB).
+  function currentHomeKeys() {
+    var day = DAYS[currentDay];
+    if (day.leg) return [route(day.leg).from];
+    return day.at ? [day.at] : [];
+  }
+
+  function drawStops() {
+    var cur = currentHomeKeys();
     STOPS.forEach(function (s) {
-      var active = activeKeys.indexOf(s.k) >= 0;
-      var sel = markers[s.k].isPopupOpen();
-      markers[s.k].setIcon(L.divIcon({
-        className: "mk" + (sel ? " sel" : ""),
-        html: '<div class="pin' + (active ? " active" : "") + '" style="--c:' + s.c + '"><b>' + s.n + "</b></div>",
-        iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -12]
-      }));
-      markers[s.k].setZIndexOffset(active ? 500 : 0);
+      var isCur = cur.indexOf(s.k) >= 0;
+      var el = markers[s.k].getElement();
+      var pin = el && el.querySelector(".pin");
+      if (pin) {
+        // Restyle in place so an open popup on this stop stays open.
+        pin.classList.toggle("cur", isCur);
+      } else {
+        var sel = markers[s.k].isPopupOpen();
+        markers[s.k].setIcon(L.divIcon({
+          className: "mk" + (sel ? " sel" : ""),
+          html: '<div class="pin' + (isCur ? " cur" : "") + '" style="--c:' + HOME_BLUE + '"><b>' + s.n + "</b></div>",
+          iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -12]
+        }));
+      }
+      markers[s.k].setZIndexOffset(isCur ? 500 : 0);
     });
   }
 
@@ -620,6 +657,16 @@
   }).join("");
 
   var currentDay = 0;
+  // liveTimeline: true while the user has not moved the timeline (slider / arrows / picking a dated spot).
+  // While live and today (Sri Lanka time) is a trip day, the timeline follows today.
+  var liveTimeline = true;
+  function syncLiveDay() {
+    if (!liveTimeline) return false;
+    var i = tripIndexFor(sriNow().date);
+    if (i < 0 || i === currentDay) return false;
+    setDay(i);
+    return true;
+  }
   function setDay(i) {
     i = Math.max(0, Math.min(DAYS.length - 1, i));
     currentDay = i;
@@ -647,7 +694,7 @@
     document.getElementById("range").textContent = range;
     slider.setAttribute("aria-valuetext", fmtDate(day.d, true) + ", " + where);
 
-    drawStops(activeKeys);
+    drawStops();
     ROUTES.forEach(function (r) {
       var on = leg && r.id === leg.id;
       routeLines[r.id].setStyle(on
@@ -657,9 +704,9 @@
     });
     drawSuggestions();
   }
-  slider.addEventListener("input", function () { setDay(Number(slider.value)); });
-  document.getElementById("prev").addEventListener("click", function () { setDay(currentDay - 1); });
-  document.getElementById("next").addEventListener("click", function () { setDay(currentDay + 1); });
+  slider.addEventListener("input", function () { liveTimeline = false; setDay(Number(slider.value)); });
+  document.getElementById("prev").addEventListener("click", function () { liveTimeline = false; setDay(currentDay - 1); });
+  document.getElementById("next").addEventListener("click", function () { liveTimeline = false; setDay(currentDay + 1); });
 
   document.getElementById("bar").addEventListener("click", function (e) {
     var b = e.target.closest("button"); if (!b) return;
@@ -716,16 +763,57 @@
       '<div class="popupfoot"><button type="button" class="del" data-act="delete">Delete</button></div>';
   }
 
+  function normName(n) { return String(n == null ? "" : n).trim().toLowerCase(); }
+  // Exact clock time ("2:30 PM", "14:30") -> minutes since midnight, or null for rough times like "Sunset".
+  function exactMinutes(t) {
+    var m = String(t || "").trim().toLowerCase().match(/^(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)?$/);
+    if (!m || (!m[2] && !m[3])) return null;
+    var h = +m[1], mi = +(m[2] || 0);
+    if (m[3] === "pm" && h < 12) h += 12;
+    if (m[3] === "am" && h === 12) h = 0;
+    return h < 24 && mi < 60 ? h * 60 + mi : null;
+  }
+  // Past = scheduled before the Sri Lanka "now", or before the day shown on the timeline.
+  // With an exact time on the boundary day, the time decides; otherwise the whole day counts.
+  function suggestionPast(sg, now) {
+    if (!sg.date) return false;               // undated suggestions are never past
+    var shown = DAYS[currentDay].d;
+    var ref = now.date > shown ? now.date : shown;
+    if (sg.date < ref) return true;
+    if (sg.date > ref) return false;
+    var t = exactMinutes(sg.time);
+    return ref === now.date && t !== null && t < now.mins;
+  }
+  // At least one person other than the suggester has RSVP'd "Going".
+  function othersGoing(sg) {
+    var by = normName(sg.by);
+    return (sg.going || []).some(function (n) { var x = normName(n); return x && x !== by; });
+  }
+  function suggestionStatus(sg, now) {
+    if (suggestionPast(sg, now)) return "past";
+    return othersGoing(sg) ? "going" : "upcoming";
+  }
+  function suggIcon(sg, now) {
+    return L.divIcon({ className: "mk", html: '<div class="sugg" data-st="' + suggestionStatus(sg, now) + '" style="--c:' + SUGG_COLORS[suggestionStatus(sg, now)] + '"></div>', iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -12] });
+  }
+
   function drawSuggestions() {
-    suggLayer.clearLayers();
-    suggMarkers = {};
-    var dayIso = DAYS[currentDay].d;
+    var now = sriNow();
+    var keep = {};
     suggestions.forEach(function (sg) {
-      var dim = sg.date && sg.date !== dayIso;
-      var m = L.marker(sg.ll, {
-        title: sg.name,
-        icon: L.divIcon({ className: "mk", html: '<div class="sugg' + (dim ? " dim" : "") + '" style="--c:' + cat(sg.category).color + '"></div>', iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -12] })
-      }).addTo(suggLayer);
+      keep[sg.id] = true;
+      var old = suggMarkers[sg.id];
+      if (old) {
+        // Update the existing pin in place so its open popup (and any typing in it) is untouched.
+        var dot = old.getElement() && old.getElement().querySelector(".sugg");
+        var st = suggestionStatus(sg, now);
+        if (dot) { dot.style.setProperty("--c", SUGG_COLORS[st]); dot.setAttribute("data-st", st); }
+        else old.setIcon(suggIcon(sg, now));
+        if (old._sg !== sg) { old.unbindPopup(); old._sg = sg; old.bindPopup(function () { return popupHtml(old._sg); }); }
+        return;
+      }
+      var m = L.marker(sg.ll, { title: sg.name, icon: suggIcon(sg, now) }).addTo(suggLayer);
+      m._sg = sg;
       m.bindPopup(function () { return popupHtml(sg); });
       expandOnPopup(m);
       m.on("popupopen", function (e) {
@@ -735,6 +823,7 @@
         L.DomEvent.disableClickPropagation(el);
         L.DomEvent.on(el, "click dblclick mousedown touchstart pointerdown", L.DomEvent.stopPropagation);
         el.onclick = function (ev) {
+          sg = m._sg;
           if (Comments.handlePopupClick(ev, sg, e.popup)) return;
           var b = ev.target.closest("button[data-act]"); if (!b) return;
           if (b.dataset.act === "delete") { deleteSuggestion(sg); return; }
@@ -754,9 +843,13 @@
           Store.update(sg).then(function () { if (newlyGoing) Push.notifyGoing(sg, newlyGoing); }).catch(syncFailed);
           e.popup.setContent(popupHtml(sg));
           renderList();
+          drawSuggestions();   // RSVP may change this pin between orange and green
         };
       });
       suggMarkers[sg.id] = m;
+    });
+    Object.keys(suggMarkers).forEach(function (id) {
+      if (!keep[id]) { suggLayer.removeLayer(suggMarkers[id]); delete suggMarkers[id]; }
     });
   }
 
@@ -874,7 +967,7 @@
     closeSpots();
     if (sg.date) {
       var i = DAYS.map(function (d) { return d.d; }).indexOf(sg.date);
-      if (i >= 0) setDay(i);
+      if (i >= 0) { liveTimeline = false; setDay(i); }
     }
     map.flyTo(sg.ll, Math.max(map.getZoom(), 12), { duration: 0.8 });
     map.once("moveend", function () { if (suggMarkers[sg.id]) suggMarkers[sg.id].openPopup(); });
@@ -1288,14 +1381,28 @@
 
   showAll();
   setDay(0);
+  syncLiveDay();
   var warnedOffline = false;
+  // Keep the object identity of suggestions that are still there, so an open popup keeps
+  // acting on the live object (its buttons look the suggestion up through the marker).
+  function mergeSuggestions(list) {
+    var prev = {};
+    suggestions.forEach(function (s) { prev[s.id] = s; });
+    return (list || []).map(function (n) {
+      var o = prev[n.id];
+      if (!o) return n;
+      for (var k in n) o[k] = n[k];
+      return o;
+    });
+  }
   function refresh(initial) {
     Store.load(function (list, online) {
-      suggestions = list || [];
+      suggestions = mergeSuggestions(list);
+      // Pins are updated in place, so open popups stay open.
+      drawSuggestions();
       var ae = document.activeElement;
-      var typingOrOpen = (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA")) || (map._popup && map._popup.isOpen());
-      if (!initial && typingOrOpen) { renderList(); Comments.load(); return; }
-      drawSuggestions(); renderList();
+      var typing = ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA");
+      if (initial || !typing) renderList();
       Comments.load();
       if (!online && (initial || !warnedOffline)) { toast("Offline — showing saved suggestions"); warnedOffline = true; }
       if (online) warnedOffline = false;
@@ -1304,6 +1411,15 @@
   refresh(true);
   // Pick up other people's suggestions, RSVPs and votes every 15 seconds.
   setInterval(function () { if (!document.hidden && !placing) refresh(false); }, 15000);
+
+  // Every 5 minutes (and whenever the app comes back to the foreground): re-read Sri Lanka time,
+  // follow today on the timeline if the user hasn't moved it, re-sync suggestions/RSVPs and recolour pins.
+  function realtimeTick() {
+    if (!syncLiveDay()) { drawStops(); drawSuggestions(); }
+    if (!placing) refresh(false);
+  }
+  setInterval(realtimeTick, 5 * 60 * 1000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) realtimeTick(); });
 
 
   // Offline app shell (PWA). Only caches same-origin files; Supabase and map tiles are untouched.

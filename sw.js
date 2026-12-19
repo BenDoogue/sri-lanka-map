@@ -1,5 +1,5 @@
 // Sri Lanka 2027 map – app shell service worker + push alerts
-var CACHE = "sri-lanka-map-v10";
+var CACHE = "sri-lanka-map-v11";
 var SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png", "./badge-96.png"];
 var APP_URL = "https://bendoogue.github.io/sri-lanka-map/";
 
