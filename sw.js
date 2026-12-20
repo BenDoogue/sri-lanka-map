@@ -1,5 +1,5 @@
 // Sri Lanka 2027 map – app shell service worker + push alerts
-var CACHE = "sri-lanka-map-v12";
+var CACHE = "sri-lanka-map-v13";
 var SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png", "./badge-96.png"];
 var APP_URL = "https://bendoogue.github.io/sri-lanka-map/";
 
@@ -56,11 +56,25 @@ self.addEventListener("push", function (e) {
     badge: "./badge-96.png",
     tag: data.tag || undefined,
     data: { url: data.url || APP_URL }
-  }));
+  }).then(updateBadge));
 });
+
+// Home-screen icon badge = number of delivered notifications still showing.
+// The page corrects this to the real unread count (and closes seen notifications) whenever it runs.
+function updateBadge() {
+  if (!self.registration.getNotifications) return;
+  return self.registration.getNotifications().then(function (list) {
+    var n = list.length;
+    try {
+      if (n > 0 && self.navigator.setAppBadge) return self.navigator.setAppBadge(n);
+      if (n === 0 && self.navigator.clearAppBadge) return self.navigator.clearAppBadge();
+    } catch (e) {}
+  }).catch(function () {});
+}
 
 self.addEventListener("notificationclick", function (e) {
   e.notification.close();
+  e.waitUntil(Promise.resolve(updateBadge()).catch(function () {}));
   var url = (e.notification.data && e.notification.data.url) || APP_URL;
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (list) {
     for (var i = 0; i < list.length; i++) {

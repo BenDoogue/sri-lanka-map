@@ -249,6 +249,17 @@
   #chatList .cmt { font-size: 13.5px; padding: 7px 0; }
   #chatForm { padding-top: 8px; }
 
+  /* Unread indicators: red circles with the number of unseen items */
+  #spotsBtn, #sheetTabs button { position: relative; }
+  .ubadge {
+    position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box;
+    border-radius: 999px; background: #e11d2e; color: #fff; font: 700 11px/18px var(--font); text-align: center;
+    box-shadow: 0 0 0 2px #fff; pointer-events: none;
+  }
+  #sheetTabs .ubadge { top: -7px; right: -7px; }
+  .item .ubadge { position: static; display: inline-block; box-shadow: none; margin-left: 6px; vertical-align: 1px; min-width: 17px; height: 17px; line-height: 17px; font-size: 10.5px; }
+  .cmts .ctoggle .ubadge { position: static; display: inline-block; box-shadow: none; margin-left: 4px; vertical-align: 1px; min-width: 17px; height: 17px; line-height: 17px; font-size: 10.5px; }
+
   #alertBtn { color: #555; min-width: 32px; padding: 0 10px; }
   #alertBtn.on { background: #0f766e; color: #fff; }
   #searchBtn { color: #0f766e; }
@@ -817,6 +828,8 @@
       m.bindPopup(function () { return popupHtml(sg); });
       expandOnPopup(m);
       m.on("popupopen", function (e) {
+        Unread.markSpot(m._sg);
+        Unread.update();
         var el = e.popup.getElement();
         // Buttons re-render the popup content, which detaches the clicked element; without this the
         // click would reach the map and close the popup.
@@ -836,7 +849,7 @@
             var was = mine.indexOf(n) >= 0;
             toggle(mine, n);
             var oi = other.indexOf(n); if (oi >= 0) other.splice(oi, 1);
-            if (b.dataset.act === "going" && !was) newlyGoing = n;
+            if (b.dataset.act === "going" && !was) { newlyGoing = n; Unread.mark([Unread.gkey(sg.id, n)]); }
           }
           else if (!toggleVote(sg)) return;
           Store.saveLocal(suggestions);
@@ -919,9 +932,177 @@
       draftMarker = null;
       setPlacing(false);
       closeForm();
+      Unread.mark(["s:" + suggestions[suggestions.length - 1].id]);
       changed(suggestions[suggestions.length - 1]);
     });
   }
+
+  // ---------- Unread tracking (red badges) ----------
+  // Seen state is a set of item IDs in localStorage, so out-of-order syncs or clock skew can't break it.
+  // Items: "s:<spot id>" (a spot suggested by someone else), "c:<comment id>" (a spot comment or trip chat
+  // message by someone else), "g:<spot id>|<name>" (someone else marking Going).
+  var Unread = {
+    KEY: "sri-lanka-map-seen-v1",
+    seen: {}, ready: false, suggOk: false, commOk: false, dirty: false,
+    init: function () {
+      try {
+        var raw = localStorage.getItem(this.KEY);
+        if (raw) { (JSON.parse(raw).ids || []).forEach(function (id) { Unread.seen[id] = 1; }); this.ready = true; }
+      } catch (e) {}
+    },
+    save: function () {
+      if (!this.ready) return;
+      try { localStorage.setItem(this.KEY, JSON.stringify({ v: 1, ids: Object.keys(this.seen) })); } catch (e) {}
+    },
+    me: function () { return String(Store.getName() || "").trim().toLowerCase(); },
+    mine: function (name) { var me = this.me(); return !!me && String(name || "").trim().toLowerCase() === me; },
+    gkey: function (sid, name) { return "g:" + sid + "|" + String(name || "").trim().toLowerCase(); },
+    // Every trackable item currently known, as [{ id, kind, sid }].
+    items: function () {
+      var out = [], self = this;
+      suggestions.forEach(function (sg) {
+        if (!self.mine(sg.by)) out.push({ id: "s:" + sg.id, kind: "spot", sid: sg.id });
+        (sg.going || []).forEach(function (n) {
+          if (!self.mine(n)) out.push({ id: self.gkey(sg.id, n), kind: "going", sid: sg.id });
+        });
+      });
+      Comments.all.forEach(function (c) {
+        if (self.mine(c.author)) return;
+        out.push({ id: "c:" + c.id, kind: c.suggestion_id ? "comment" : "chat", sid: c.suggestion_id || null });
+      });
+      return out;
+    },
+    mark: function (ids) {
+      var self = this, changed = false;
+      ids.forEach(function (id) { if (!self.seen[id]) { self.seen[id] = 1; changed = true; } });
+      if (changed) { this.dirty = true; this.save(); }
+      return changed;
+    },
+    markSpot: function (sg) {
+      if (!sg) return;
+      var ids = ["s:" + sg.id], self = this;
+      Comments.forSuggestion(sg.id).forEach(function (c) { ids.push("c:" + c.id); });
+      (sg.going || []).forEach(function (n) { ids.push(self.gkey(sg.id, n)); });
+      this.mark(ids);
+    },
+    markChat: function () { this.mark(Comments.general().map(function (c) { return "c:" + c.id; })); },
+    markSpotsList: function () {
+      var ids = [];
+      this.items().forEach(function (it) { if (it.kind === "spot" || it.kind === "going") ids.push(it.id); });
+      this.mark(ids);
+    },
+    spotsOpen: function () { return spotsEl.classList.contains("open"); },
+    chatVisible: function () { return !document.hidden && this.spotsOpen() && spotsEl.classList.contains("chat"); },
+    listVisible: function () { return !document.hidden && this.spotsOpen() && !spotsEl.classList.contains("chat"); },
+    openPopupIds: function () {
+      var ids = [];
+      if (document.hidden) return ids;
+      Object.keys(suggMarkers).forEach(function (id) { if (suggMarkers[id].isPopupOpen()) ids.push(id); });
+      return ids;
+    },
+    // Whatever is on screen right now counts as seen.
+    markVisible: function () {
+      if (!this.ready) return;
+      if (this.chatVisible()) this.markChat();
+      if (this.listVisible()) this.markSpotsList();
+      var self = this;
+      this.openPopupIds().forEach(function (id) {
+        self.markSpot(suggestions.filter(function (s) { return s.id === id; })[0]);
+      });
+    },
+    // Called after suggestions / comments load. First run (no seen key yet): everything already there
+    // is treated as seen, so old history doesn't light up the badge; only newer items count.
+    loaded: function (which, ok) {
+      if (ok) { if (which === "s") this.suggOk = true; else this.commOk = true; }
+      if (!this.ready && this.suggOk && (this.commOk || !Store.remote())) {
+        this.ready = true;
+        this.seen = {};
+        this.items().forEach(function (it) { Unread.seen[it.id] = 1; });
+        this.save();
+      }
+      this.update();
+    },
+    counts: function () {
+      var c = { spots: 0, chat: 0, total: 0, bySpot: {} }, self = this;
+      if (!this.ready) return c;
+      this.items().forEach(function (it) {
+        if (self.seen[it.id]) return;
+        c.total++;
+        if (it.kind === "chat") c.chat++; else c.spots++;
+        if (it.sid && it.kind !== "spot") c.bySpot[it.sid] = (c.bySpot[it.sid] || 0) + 1;
+      });
+      c.unseenSpots = {};
+      this.items().forEach(function (it) { if (it.kind === "spot" && !self.seen[it.id]) c.unseenSpots[it.sid] = 1; });
+      return c;
+    },
+    badge: function (host, n, label) {
+      if (!host) return;
+      var b = host.querySelector(":scope > .ubadge");
+      if (!n) { if (b) b.remove(); return; }
+      if (!b) { b = document.createElement("span"); b.className = "ubadge"; b.setAttribute("aria-hidden", "true"); host.appendChild(b); }
+      var t = n > 99 ? "99+" : String(n);
+      if (b.textContent !== t) b.textContent = t;
+    },
+    inline: function (n, text) { return n ? '<span class="ubadge" aria-hidden="true">' + (text || (n > 99 ? "99+" : n)) + "</span>" : ""; },
+    update: function () {
+      this.markVisible();
+      var c = this.counts();
+      this.paint(c);
+      var sb = document.getElementById("spotsBtn");
+      sb.setAttribute("aria-label", "Spots (" + suggestions.length + ")" + (c.total ? ", " + c.total + " new" : ""));
+      this.syncAppBadge(c.total);
+      this.syncOsNotifications(c.total);
+      if (this.dirty) {
+        this.dirty = false;
+        this.refreshMarks();
+        // renderList()/renderChat() rewrite button text, which drops the badge elements; put them back.
+        this.paint(this.counts());
+      }
+    },
+    paint: function (c) {
+      this.badge(document.getElementById("spotsBtn"), c.total);
+      this.badge(document.querySelector("#sheetTabs [data-tab=spots]"), c.spots);
+      this.badge(document.querySelector("#sheetTabs [data-tab=chat]"), c.chat);
+    },
+    // Re-draw per-spot "new" markers after seen state changes (list rows and the Comments toggle).
+    refreshMarks: function () {
+      var ae = document.activeElement;
+      if (!(ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA"))) renderList();
+      Comments.refreshOpenPopup();
+    },
+    spotNew: function (sid) {
+      var c = this.counts();
+      return !!c.unseenSpots && !!c.unseenSpots[sid];
+    },
+    spotUnreadComments: function (sid) { return this.counts().bySpot[sid] || 0; },
+    syncAppBadge: function (n) {
+      try {
+        if (n > 0 && "setAppBadge" in navigator) { var p = navigator.setAppBadge(n); if (p && p.catch) p.catch(function () {}); }
+        else if (n === 0 && "clearAppBadge" in navigator) { var q = navigator.clearAppBadge(); if (q && q.catch) q.catch(function () {}); }
+      } catch (e) {}
+    },
+    // Close delivered OS notifications for items that are now seen (and all of them when nothing is unread).
+    syncOsNotifications: function (total) {
+      var self = this;
+      if (!("serviceWorker" in navigator) || !navigator.serviceWorker.getRegistration) return;
+      navigator.serviceWorker.getRegistration().then(function (reg) {
+        if (!reg || !reg.getNotifications) return;
+        return reg.getNotifications().then(function (list) {
+          list.forEach(function (nt) {
+            if (total === 0) { nt.close(); return; }
+            var tag = nt.tag || "", m;
+            if ((m = /^comment-(.+)$/.exec(tag))) { if (self.seen["c:" + m[1]]) nt.close(); }
+            else if ((m = /^suggestion-(.+)$/.exec(tag))) { if (self.seen["s:" + m[1]] || suggestions.some(function (s) { return s.id === m[1] && self.mine(s.by); })) nt.close(); }
+            else if ((m = /^going-(.+)$/.exec(tag))) {
+              var sg = suggestions.filter(function (s) { return s.id === m[1]; })[0];
+              if (!sg || (sg.going || []).every(function (n) { return self.mine(n) || self.seen[self.gkey(sg.id, n)]; })) nt.close();
+            }
+          });
+        });
+      }).catch(function () {});
+    }
+  };
+  Unread.init();
 
   // ---------- Suggestions list (dropdown on desktop, bottom sheet on mobile) ----------
   var spotsEl = document.getElementById("spots");
@@ -941,6 +1122,7 @@
 
   function renderList() {
     spotsBtn.textContent = "Spots (" + suggestions.length + ") " + (spotsEl.classList.contains("open") ? "▴" : "▾");
+    Unread.paint(Unread.counts());
     document.getElementById("spotsTitle").textContent = "Suggestions" + (suggestions.length ? " (" + suggestions.length + ")" : "");
     var list = sortedSuggestions(filter);
     var el = document.getElementById("list");
@@ -952,11 +1134,12 @@
         '<i class="dot" style="--c:' + c.color + '"></i>' +
         '<span class="txt"><span class="t">' + esc(sg.name) + "</span>" +
         '<span class="m">' + esc(c.label) + (when ? " · " + esc(when) : "") + " · " + esc(sg.by || "someone") + "</span></span>" +
-        '<span class="cnt">✓ ' + (sg.going || []).length + " &nbsp;👍 " + voteCount(sg) + "</span></button>";
+        (Unread.spotNew(sg.id) ? Unread.inline(1, "new") : "") +
+        '<span class="cnt">✓ ' + (sg.going || []).length + " &nbsp;👍 " + voteCount(sg) + Unread.inline(Unread.spotUnreadComments(sg.id)) + "</span></button>";
     }).join("");
   }
 
-  function openSpots() { spotsEl.classList.add("open"); spotsBtn.classList.add("on"); spotsBtn.setAttribute("aria-expanded", "true"); renderList(); }
+  function openSpots() { spotsEl.classList.add("open"); spotsBtn.classList.add("on"); spotsBtn.setAttribute("aria-expanded", "true"); renderList(); Unread.update(); }
   function closeSpots() { spotsEl.classList.remove("open"); spotsBtn.classList.remove("on"); spotsBtn.setAttribute("aria-expanded", "false"); renderList(); }
   spotsBtn.addEventListener("click", function () { spotsEl.classList.contains("open") ? closeSpots() : openSpots(); });
   document.getElementById("spotsClose").addEventListener("click", closeSpots);
@@ -1232,10 +1415,13 @@
         .then(function (rows) {
           var before = JSON.stringify(self.all);
           self.all = rows || [];
+          Unread.loaded("c", true);
           if (JSON.stringify(self.all) === before) return;
           self.renderChat();
           self.refreshOpenPopup();
-        }).catch(function () {});
+          Unread.update();
+        }).catch(function () { Unread.loaded("c", false); });
+      if (!Store.remote()) Unread.loaded("c", true);
     },
     timeLabel: function (iso) {
       var d = new Date(iso);
@@ -1253,7 +1439,7 @@
     },
     popupBlock: function (sg) {
       var list = this.forSuggestion(sg.id), open = !!this.open[sg.id];
-      return '<div class="cmts"><button type="button" class="ctoggle" data-ctoggle="' + esc(sg.id) + '">\uD83D\uDCAC Comments (' + list.length + ") " + (open ? "\u25B4" : "\u25BE") + "</button>" +
+      return '<div class="cmts"><button type="button" class="ctoggle" data-ctoggle="' + esc(sg.id) + '">\uD83D\uDCAC Comments (' + list.length + ") " + (open ? "\u25B4" : "\u25BE") + Unread.inline(Unread.spotUnreadComments(sg.id)) + "</button>" +
         (open ? '<div class="clist">' + (list.length ? list.map(this.itemHtml.bind(this)).join("") : '<div class="cempty">No comments yet</div>') + "</div>" + this.formHtml(sg.id) : "") +
         "</div>";
     },
@@ -1265,6 +1451,7 @@
       if (atBottom) el.scrollTop = el.scrollHeight;
       var tab = document.querySelector('#sheetTabs [data-tab=chat]');
       if (tab) tab.textContent = "\uD83D\uDCAC Chat" + (list.length ? " (" + list.length + ")" : "");
+      Unread.paint(Unread.counts());
       var f = document.getElementById("chatForm");
       if (f && !f.author.value) f.author.value = Store.getName();
     },
@@ -1288,7 +1475,7 @@
         .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
         .then(function (rows) {
           var c = rows && rows[0];
-          if (c) { self.all.push(c); Push.notifyComment(c.id); }
+          if (c) { self.all.push(c); Unread.mark(["c:" + c.id]); Push.notifyComment(c.id); }
           self.renderChat();
           toast("Comment added");
           return true;
@@ -1312,7 +1499,9 @@
       var t = ev.target.closest("[data-ctoggle]");
       if (t) {
         this.open[sg.id] = !this.open[sg.id];
+        Unread.markSpot(sg);
         popup.setContent(popupHtml(sg));
+        Unread.update();
         if (this.open[sg.id]) { var l = popup.getElement().querySelector(".clist"); if (l) l.scrollTop = l.scrollHeight; }
         return true;
       }
@@ -1361,6 +1550,7 @@
     document.querySelectorAll("#sheetTabs button").forEach(function (x) { x.classList.toggle("on", x === b); });
     document.getElementById("spotsTitle").textContent = b.dataset.tab === "chat" ? "Trip chat" : "Suggestions" + (suggestions.length ? " (" + suggestions.length + ")" : "");
     if (b.dataset.tab === "chat") { Comments.load(); Comments.renderChat(); var l = document.getElementById("chatList"); l.scrollTop = l.scrollHeight; }
+    Unread.update();
   });
 
   // ---------- Passcode-protected delete ----------
@@ -1398,6 +1588,7 @@
   function refresh(initial) {
     Store.load(function (list, online) {
       suggestions = mergeSuggestions(list);
+      Unread.loaded("s", online || !Store.remote());
       // Pins are updated in place, so open popups stay open.
       drawSuggestions();
       var ae = document.activeElement;
@@ -1419,7 +1610,13 @@
     if (!placing) refresh(false);
   }
   setInterval(realtimeTick, 5 * 60 * 1000);
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) realtimeTick(); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { realtimeTick(); Unread.update(); } });
+  window.addEventListener("pageshow", function () { Unread.update(); });
+  // Another tab/window of the app marked things seen: pick that up here too.
+  window.addEventListener("storage", function (e) {
+    if (e.key !== Unread.KEY || !e.newValue) return;
+    try { (JSON.parse(e.newValue).ids || []).forEach(function (id) { Unread.seen[id] = 1; }); Unread.update(); } catch (err) {}
+  });
 
 
   // Offline app shell (PWA). Only caches same-origin files; Supabase and map tiles are untouched.
